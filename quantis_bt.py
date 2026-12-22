@@ -8,6 +8,7 @@ NQ (Nasdaq) + GC (Gold) simultaneous backtesting with:
 - Full performance analytics (PF, Sharpe, Sortino, Kelly, Max DD, monthly, etc.)
 - Monte Carlo simulation
 - Easy strategy plug-in
+- Visual dashboard
 
 Designed to run on GitHub Codespaces, Colab, or any Python environment.
 No Windows / MT5 required.
@@ -19,6 +20,9 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Callable
 from datetime import datetime
 import warnings
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from pathlib import Path
 warnings.filterwarnings("ignore")
 
 
@@ -225,6 +229,72 @@ class QuantisBT:
             print(f"{k:20}: {v}")
         print("=" * 60)
 
+    def plot_dashboard(self, save_path: str = "dashboard.png"):
+        """Generate QUANTIS-style visual dashboard and save as image."""
+        if not self.trades:
+            print("No trades to plot.")
+            return
+        equity = self.build_equity()
+        df = pd.DataFrame([t.__dict__ for t in self.trades]).sort_values("exit_time")
+        df["month"] = df["exit_time"].dt.to_period("M")
+        monthly = df.groupby("month")["pnl_net"].sum()
+
+        fig, axes = plt.subplots(2, 2, figsize=(14, 10), facecolor="#0d1117")
+        fig.suptitle("QUANTIS-style Backtest Dashboard", color="white", fontsize=16)
+
+        # Equity curve
+        ax1 = axes[0, 0]
+        ax1.plot(equity.index, equity.values, color="#3fb950", linewidth=2)
+        ax1.set_title("Equity Curve", color="white")
+        ax1.set_facecolor("#0d1117")
+        ax1.tick_params(colors="white")
+        for spine in ax1.spines.values():
+            spine.set_color("white")
+        ax1.grid(True, alpha=0.2)
+
+        # Monthly P&L
+        ax2 = axes[0, 1]
+        colors = ["#3fb950" if v > 0 else "#f85149" for v in monthly.values]
+        ax2.bar(range(len(monthly)), monthly.values, color=colors)
+        ax2.set_title("Monthly P&L", color="white")
+        ax2.set_xticks(range(len(monthly)))
+        ax2.set_xticklabels([str(m) for m in monthly.index], rotation=45, ha="right", color="white")
+        ax2.set_facecolor("#0d1117")
+        ax2.tick_params(colors="white")
+        for spine in ax2.spines.values():
+            spine.set_color("white")
+
+        # Drawdown
+        ax3 = axes[1, 0]
+        peak = equity.cummax()
+        dd = equity - peak
+        ax3.fill_between(dd.index, dd.values, 0, color="#f85149", alpha=0.7)
+        ax3.set_title("Drawdown", color="white")
+        ax3.set_facecolor("#0d1117")
+        ax3.tick_params(colors="white")
+        for spine in ax3.spines.values():
+            spine.set_color("white")
+        ax3.grid(True, alpha=0.2)
+
+        # Monte Carlo sample paths
+        ax4 = axes[1, 1]
+        r_multiples = np.array([t.r_multiple for t in self.trades])
+        for _ in range(50):
+            sample = np.random.choice(r_multiples, size=min(300, max(50, len(r_multiples)*3)), replace=True)
+            path = self.config.initial_capital + np.cumsum(sample * self.config.risk_per_trade)
+            ax4.plot(path, alpha=0.15, color="#58a6ff")
+        ax4.set_title("Monte Carlo Paths (sample)", color="white")
+        ax4.set_facecolor("#0d1117")
+        ax4.tick_params(colors="white")
+        for spine in ax4.spines.values():
+            spine.set_color("white")
+
+        plt.tight_layout()
+        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(save_path, dpi=150, facecolor=fig.get_facecolor(), bbox_inches="tight")
+        plt.close()
+        print(f"Dashboard saved to {save_path}")
+
 
 # =============================================================================
 # Example Strategy Hook
@@ -264,3 +334,4 @@ if __name__ == "__main__":
     print("Environment ready.")
     print("Add your trades via bt.add_trade(...) or plug in a signal generator.")
     bt.print_report()
+    bt.plot_dashboard("artifacts/dashboard.png")
