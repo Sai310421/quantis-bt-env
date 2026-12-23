@@ -12,7 +12,7 @@ def _binding(values, runtime_name):
     if vals:return vals
     return [runtime_name]
 
-def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M1", units_per_lot=None):
+def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M5", units_per_lot=None):
     is_gdh=not validate_gold_dip_harvest_ir(ir)
     sem=validate_semantics(ir)
     if not is_gdh and not sem.ready:
@@ -24,6 +24,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
     normtf=timeframe.upper().replace("PERIOD_","")
     if normtf not in [x.upper().replace("PERIOD_","") for x in tfs]:
         raise RuntimeContractError("runtime_timeframe_not_allowed")
+    if is_gdh and normtf!="M5": raise RuntimeContractError("gdh_requires_m5_runtime")
     if is_gdh and (units_per_lot is None or float(units_per_lot)<=0):
         raise RuntimeContractError("units_per_lot_required_for_mql_volume")
     sha=hashlib.sha256(strategy_source.encode()).hexdigest()
@@ -39,7 +40,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
       "fail_closed":True
     }
 
-def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M1",units_per_lot=None):
+def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M5",units_per_lot=None):
     from pathlib import Path
     p=Path(out_dir);p.mkdir(parents=True,exist_ok=True)
     contract=build_runtime_contract(ir,strategy_source,symbol,timeframe,units_per_lot)
