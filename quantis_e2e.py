@@ -73,11 +73,14 @@ def finalize(run,out_dir):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")
     for k in ("mae_price","mfe_price"):
         if run["metrics"].get(k) is None:reasons.append(k+"_missing")
-    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","order_count","fill_count")
+    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","covered_interval","order_count","fill_count","conversion_fidelity","units_per_lot")
     for k in required_evidence:
         if not run.get(k):reasons.append(k+"_missing")
     if run.get("swap_gate",{}).get("ready") is False:reasons.append("swap_schedule_required")
+    if run.get("observed_trading_days",0)<90:reasons.append("insufficient_observed_trading_days")
     if run.get("trade_count",len(run.get("trades",[])))<=0:reasons.append("zero_trades")
+    if run.get("order_count",0)<run.get("trade_count",0):reasons.append("order_trade_count_inconsistent")
+    if run.get("fill_count",0)<run.get("trade_count",0)*2:reasons.append("fill_trade_count_inconsistent")
     run["evaluation"]={"decision":"HOLD" if reasons else "PASS","reasons":sorted(set(reasons))}
     dashboard_path=out/"dashboard.png";dashboard(run,dashboard_path)
     run["dashboard"]={"run_id":run["run_id"],"sha256":hashlib.sha256(dashboard_path.read_bytes()).hexdigest(),"path":"dashboard.png"}
