@@ -138,3 +138,18 @@ def test_same_line_multiple_functions_are_preserved():
     ir=build_strategy_ir(p,src)
     assert {x.name for x in ir.lifecycle.functions}=={"Survey","OnTick"}
     assert ("OnTick","Survey") in {(x["caller"],x["callee"]) for x in ir.state.helper_call_graph}
+
+
+def test_parser_does_not_treat_controls_or_calls_as_function_declarations():
+    src='void OnTick(){ if(true){ for(int i=0;i<2;i++){ Survey(); } } } int Survey(){ return 1; }'
+    p=parse_mql_text(src)
+    assert {x.name for x in p.functions}=={"OnTick","Survey"}
+
+def test_parser_masks_braces_inside_escaped_string_without_leaking_locals_to_globals():
+    src=r'''double global_x=1;
+void OnTick(){ string s="quoted \\" brace { still string"; double local_x=2; if(true){ trade.Buy(1); } }
+'''
+    p=parse_mql_text(src)
+    names={x.name for x in p.variables}
+    assert "global_x" in names
+    assert "local_x" not in names
