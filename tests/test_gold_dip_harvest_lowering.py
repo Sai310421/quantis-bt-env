@@ -21,9 +21,10 @@ def test_gdh_shape_contract():
     assert "self.cache.positions_open(strategy_id=self.id)" in code
     assert "OrderSide.BUY" in code and "self.close_position" in code
     assert "def on_order_filled" in code and "trade_audit" in code
-    assert 'commission=q*2*12.0' in code and '"mae":self._basket["mae"]' in code and '"mfe":self._basket["mfe"]' in code
-    assert 'self.lot*contract_size' in code and 'qty=units/contract_size' in code
-    assert 'mql_lot_to_nautilus_quantity_contract_size_missing' in code
+    assert 'commission=q*2*12.0' in code and '"mae_price":self._basket["mae"]' in code and '"mfe_price":self._basket["mfe"]' in code and '"excursion_unit":"PRICE"' in code
+    assert 'units_per_lot: float' in code
+    assert 'self.lot*units_per_lot' in code and 'qty=units/units_per_lot' in code
+    assert 'mql_lot_to_nautilus_quantity_units_per_lot_missing' in code
     assert 'c[-self.ma:]' in code
 
 def test_adapter_selects_gdh_profile():
