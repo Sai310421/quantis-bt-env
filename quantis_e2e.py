@@ -50,13 +50,20 @@ def oos(trades,f=.2,lock_manifest=None):
     cutoff=pd.to_datetime(m["cutoff"],utc=True);x=[z for z in trades if pd.to_datetime(z["exit_time"],utc=True)>=cutoff]
     return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"lock_manifest":m,"n":len(x),"net":sum(z["pnl"] for z in x)}
 
-def mc(trades,runs=1000,seed=310421):
+def mc(trades,runs=1000,seed=310421,block_size=None):
     p=np.array([x["pnl"] for x in trades],float)
-    if not len(p):return {"status":"INSUFFICIENT"}
+    n=len(p)
+    if not n:return {"status":"INSUFFICIENT"}
     rng=np.random.default_rng(seed);final=[];dds=[]
+    b=int(block_size or max(1,round(n**(1/3))))
+    method="MOVING_BLOCK_BOOTSTRAP" if n>=8 and b>1 else "IID_TRADE_BOOTSTRAP"
     for _ in range(runs):
-        s=rng.choice(p,size=len(p),replace=True);eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
-    return {"status":"COMPLETE","method":"IID_TRADE_BOOTSTRAP","runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
+        if method=="MOVING_BLOCK_BOOTSTRAP":
+            starts=rng.integers(0,n,size=int(np.ceil(n/b)))
+            s=np.concatenate([np.take(p,np.arange(st,st+b)%n) for st in starts])[:n]
+        else:s=rng.choice(p,size=n,replace=True)
+        eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
+    return {"status":"COMPLETE","method":method,"block_size":b if method=="MOVING_BLOCK_BOOTSTRAP" else None,"runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
 
 def dashboard(run,path):
     import matplotlib.pyplot as plt
