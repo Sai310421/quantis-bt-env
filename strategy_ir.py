@@ -1,6 +1,6 @@
-"""Typed Strategy IR for QUANTIS Phase 2.
-The IR preserves source expressions as strings until Phase 3 compiles them.
-No expression is guessed or evaluated here.
+"""Typed Strategy IR for QUANTIS semantic pipeline.
+IR v0.4 preserves source-level state, helper signatures, control inventory and CopyBuffer semantics.
+Expressions remain source strings until semantic compilation; nothing is guessed here.
 """
 from dataclasses import dataclass, field, asdict
 from typing import Any
@@ -8,6 +8,13 @@ from typing import Any
 @dataclass
 class ParameterIR:
     name:str; type:str; default:str|None=None; group:str|None=None
+@dataclass
+class VariableIR:
+    scope:str; type:str; name:str; initializer:str|None=None; is_array:bool=False
+@dataclass
+class FunctionIR:
+    return_type:str; name:str; params:str
+    param_modes:list[str]=field(default_factory=list)
 @dataclass
 class IndicatorIR:
     id:str; kind:str; symbol_expr:str|None; timeframe_expr:str|None
@@ -19,21 +26,23 @@ class OrderIntentIR:
 @dataclass
 class LifecycleIR:
     events:list[str]=field(default_factory=list)
-    functions:list[dict[str,Any]]=field(default_factory=list)
+    functions:list[FunctionIR]=field(default_factory=list)
 @dataclass
 class StateIR:
+    variables:list[VariableIR]=field(default_factory=list)
     position_apis:list[str]=field(default_factory=list)
     order_management_apis:list[str]=field(default_factory=list)
     runtime_apis:list[str]=field(default_factory=list)
     actions:list[dict[str,Any]]=field(default_factory=list)
     copy_buffers:list[dict[str,Any]]=field(default_factory=list)
+    control_constructs:dict[str,int]=field(default_factory=dict)
 @dataclass
 class DependencyIR:
     includes:list[str]=field(default_factory=list)
     external:list[str]=field(default_factory=list)
 @dataclass
 class StrategyIR:
-    schema_version:str="0.3"
+    schema_version:str="0.4"
     source_type:str="unknown"
     symbols:list[str]=field(default_factory=list)
     timeframes:list[str]=field(default_factory=list)
@@ -49,7 +58,5 @@ class StrategyIR:
     conversion_status:str="UNVERIFIED"
     conversion_fidelity:float=0.0
     blockers:list[str]=field(default_factory=list)
-    # Canonical source is retained so Phase 3 can compile helper functions/state semantics;
-    # structural call lists alone are insufficient for semantic equivalence.
     raw_source:str|None=None
     def dict(self): return asdict(self)
