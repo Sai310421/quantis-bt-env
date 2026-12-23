@@ -76,9 +76,9 @@ class GeneratedStrategy(Strategy):
             self._basket["closed_qty"]=self._basket.get("closed_qty",0.0)+qty
             self._basket["exit_notional"]=self._basket.get("exit_notional",0.0)+px*qty
             if self._basket["closed_qty"]+1e-12>=q:
-                exit_px=self._basket["exit_notional"]/self._basket["closed_qty"];gross=(exit_px-avg)*q*100.0;commission=q*2*12.0
-                entry_slip=sum(max(0.0,x["price"]-x.get("expected",x["price"]))*x["qty"]*100.0 for x in self._basket["entries"])
-                exit_slip=max(0.0,(self._expected_exit if self._expected_exit is not None else exit_px)-exit_px)*q*100.0
+                exit_px=self._basket["exit_notional"]/self._basket["closed_qty"];gross=(exit_px-avg)*q*units_per_lot;commission=q*2*12.0
+                entry_slip=sum(max(0.0,x["price"]-x.get("expected",x["price"]))*x["qty"]*units_per_lot for x in self._basket["entries"])
+                exit_slip=max(0.0,(self._expected_exit if self._expected_exit is not None else exit_px)-exit_px)*q*units_per_lot
                 slippage=entry_slip+exit_slip
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
                   "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"ACTUAL_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission-slippage,
