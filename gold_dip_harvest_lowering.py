@@ -7,9 +7,13 @@ from semantic_compiler import CompileError
 
 REQUIRED_HELPERS={("OnTick","Survey"),("OnTick","CloseAll")}
 REQUIRED_RUNTIME={"iTime","SymbolInfoDouble","AccountInfoDouble","PositionGetTicket","CopyBuffer"}
+CANONICAL_SOURCE_SHA256="54a0c8fa8c32f97c5b01886bb7b1da4264575d8c375b35f84d7d37eb85122081"
+REQUIRED_INPUTS={"Inp_Lots","Inp_Magic","Inp_RsiPeriod","Inp_RsiBuyLevel","Inp_AtrPeriod","Inp_AtrMulti","Inp_MaxPos","Inp_SpacingGrowth","Inp_FirstLotMult","Inp_TrendMaBars","Inp_CloseOnTotalPositive","Inp_MaxLossMoney","Inp_MaxLossPct","Inp_Capital","Inp_MinMarginLevel","Inp_MaxSpreadPips"}
 
 def validate_gold_dip_harvest_ir(ir):
-    b=[]; fn={x.name:x for x in ir.lifecycle.functions}
+    b=[];
+    names={x.name for x in ir.parameters}
+    if not REQUIRED_INPUTS.issubset(names):b.append("gdh_required_inputs_missing") fn={x.name:x for x in ir.lifecycle.functions}
     edges={(x.get("caller"),x.get("callee")) for x in ir.state.helper_call_graph}
     if "Survey" not in fn or fn["Survey"].param_modes!=["ref","ref"]:b.append("gdh_survey_signature")
     if "CloseAll" not in fn:b.append("gdh_closeall_missing")
