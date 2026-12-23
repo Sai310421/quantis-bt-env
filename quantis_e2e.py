@@ -1,5 +1,5 @@
 """QUANTIS phases 5-8 post-run evidence, validation, metrics and dashboard."""
-import json, math
+import json, math, hashlib, uuid
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -63,6 +63,10 @@ def dashboard(run,path):
     a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
 def finalize(run,out_dir):
-    out=Path(out_dir);out.mkdir(parents=True,exist_ok=True);run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],locked_before_selection=run.get("oos_locked_before_selection",False));run["monte_carlo"]=mc(run["trades"])
+    out=Path(out_dir);out.mkdir(parents=True,exist_ok=True)
+    run.setdefault("run_id","quantis-"+uuid.uuid4().hex)
+    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],locked_before_selection=run.get("oos_locked_before_selection",False));run["monte_carlo"]=mc(run["trades"])
     bad=any(run[x]["status"]!="COMPLETE" for x in ("wfa","oos","monte_carlo"));run["evaluation"]={"decision":"HOLD" if bad else "PASS","reasons":["validation_incomplete"] if bad else []}
-    dashboard(run,out/"dashboard.png");(out/"evaluation.json").write_text(json.dumps(run,indent=2,default=str),encoding="utf-8");return run
+    dashboard_path=out/"dashboard.png";dashboard(run,dashboard_path)
+    run["dashboard"]={"run_id":run["run_id"],"sha256":hashlib.sha256(dashboard_path.read_bytes()).hexdigest(),"path":"dashboard.png"}
+    (out/"evaluation.json").write_text(json.dumps(run,indent=2,default=str),encoding="utf-8");return run
