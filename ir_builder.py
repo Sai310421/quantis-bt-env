@@ -15,8 +15,56 @@ def _sym_tf(args):
     tf=args[1] if len(args)>1 else None
     return sym,tf
 
-def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
-    cf=extract_control_flow(raw_source) if raw_source is not None else None
+
+def _function_semantics(raw_source,p):
+    """Preserve exact helper/event bodies plus explicit calls to declared functions."""
+    if raw_source is None: return [],[]
+    import re
+    from mql_parser import strip_comments,split_args
+    text=strip_comments(raw_source)
+    names={x.name for x in p.functions}
+    sig=re.compile(r'(?m)^\\s*(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\\w*)\\s+([A-Za-z_]\\w*)\\s*\\(([^;{}]*)\\)\\s*\\{')
+    bodies={}
+    for m in sig.finditer(text):
+        op=text.find("{",m.start()); depth=0; q=None; i=op
+        while i<len(text):
+            ch=text[i]
+            if q:
+                if ch==q and text[i-1]!="\\\\": q=None
+            elif ch in ("'",'"'): q=ch
+            elif ch=="{": depth+=1
+            elif ch=="}":
+                depth-=1
+                if depth==0:
+                    bodies[m.group(2)]=text[op+1:i]
+                    break
+            i+=1
+    graph=[]
+    call_re=re.compile(r'\\b([A-Za-z_]\\w*)\\s*\\(')
+    function_irs=[]
+    by_name={x.name:x for x in p.functions}
+    for name,body in bodies.items():
+        calls=[]
+        for m in call_re.finditer(body):
+            callee=m.group(1)
+            if callee not in names or callee==name: continue
+            j=m.end(); depth=1; q=None
+            while j<len(body) and depth:
+                ch=body[j]
+                if q:
+                    if ch==q and body[j-1]!="\\\\": q=None
+                elif ch in ("'",'"'): q=ch
+                elif ch=="(": depth+=1
+                elif ch==")": depth-=1
+                j+=1
+            args=split_args(body[m.end():j-1]) if depth==0 else []
+            edge={"caller":name,"callee":callee,"args":args}
+            calls.append(edge); graph.append(edge)
+        f=by_name[name]
+        function_irs.append(FunctionIR(f.return_type,f.name,f.params,list(f.param_modes),body,calls))
+    return function_irs,graph
+\ndef build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
+    cf=extract_control_flow(raw_source) if raw_source is not None else None\n    function_irs,helper_graph=_function_semantics(raw_source,p)
     indicators=[]
     for n,x in enumerate(p.indicators):
         sym,tf=_sym_tf(x.args)
@@ -51,12 +99,12 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
         parameters=[ParameterIR(x.name,x.type,x.default,x.group) for x in p.inputs],
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,
-        lifecycle=LifecycleIR(list(p.events),[FunctionIR(x.return_type,x.name,x.params,list(x.param_modes)) for x in p.functions]),
+        lifecycle=LifecycleIR(list(p.events),function_irs if raw_source is not None else [FunctionIR(x.return_type,x.name,x.params,list(x.param_modes)) for x in p.functions]),
         state=StateIR(
             [VariableIR(x.scope,x.type,x.name,x.initializer,x.is_array) for x in p.variables],
             list(p.position_apis),list(p.order_management_apis),list(p.runtime_apis),
             [asdict(x) for x in cf.actions if x.kind!="order"] if cf else [],
-            list(cf.copy_buffers) if cf else [],dict(p.control_constructs)),
+            list(cf.copy_buffers) if cf else [],dict(p.control_constructs),helper_graph),
         dependencies=DependencyIR(list(p.includes),list(p.external_dependencies)),
         unsupported=list(p.unsupported),warnings=warnings,
         conversion_status=status,conversion_fidelity=fidelity,blockers=sorted(set(blockers)),raw_source=raw_source)
