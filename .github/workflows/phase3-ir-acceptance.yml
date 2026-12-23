@@ -1,6 +1,14 @@
 name: Phase3 IR Acceptance
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "mql_parser.py"
+      - "strategy_ir.py"
+      - "control_flow.py"
+      - "ir_builder.py"
+      - "tests/test_ir_builder.py"
+      - "acceptance/phase3.request"
   push:
     paths:
       - "mql_parser.py"
