@@ -9,7 +9,7 @@ input int ATRperiod=14;
 int atr;
 int OnInit(){ atr=iATR(_Symbol,PERIOD_H1,ATRperiod); return INIT_SUCCEEDED; }
 void OnTick(){
- if(PositionsTotal()==0) trade.BuyLimit(Lots,2300,_Symbol,2290,2320);
+ if(PositionsTotal()==0) { trade.BuyLimit(Lots,2300,_Symbol,2290,2320); }
 }
 '''
 
@@ -34,7 +34,8 @@ def test_unsupported_blocks_promotion():
     assert "WebRequest" in ir.blockers
 
 def test_no_false_100_percent_fidelity():
-    src='void OnTick(){ trade.Sell(0.1); }'\n    ir=build_strategy_ir(parse_mql_text(src),src)
+    src='void OnTick(){ trade.Sell(0.1); }'
+    ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_fidelity < 100
 
 
