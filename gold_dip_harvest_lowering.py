@@ -60,10 +60,10 @@ class GeneratedConfig(StrategyConfig, frozen=True):
 class GeneratedStrategy(Strategy):
     def __init__(self,config,params=None):
         super().__init__(config);p=params or {}
-        self.rp=int(p.get("Inp_RsiPeriod",p.get("RSIPeriod",5)));self.rl=float(p.get("Inp_RsiBuyLevel",p.get("RSILow",24.0))
-        self.ap=int(p.get("Inp_AtrPeriod",p.get("ATRPeriod",108)));self.am=float(p.get("Inp_AtrMulti",p.get("ATRMult",2.5))
-        self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200)));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15))
-        self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288)));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01)))
+        self.rp=int(p.get("Inp_RsiPeriod",p.get("RSIPeriod",5)));self.rl=float(p.get("Inp_RsiBuyLevel",p.get("RSILow",24.0)))
+        self.ap=int(p.get("Inp_AtrPeriod",p.get("ATRPeriod",108)));self.am=float(p.get("Inp_AtrMulti",p.get("ATRMult",2.5)))
+        self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200))));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15)))
+        self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288))));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01))))
         self.first_mult=float(p.get("Inp_FirstLotMult",1.0));self.close_positive=bool(p.get("Inp_CloseOnTotalPositive",True))
         self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0)) or self.balance
         self.min_margin_level=float(p.get("Inp_MinMarginLevel",200.0));self.max_spread_pips=float(p.get("Inp_MaxSpreadPips",50.0))
