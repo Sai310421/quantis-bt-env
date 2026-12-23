@@ -71,9 +71,11 @@ def finalize(run,out_dir):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")
     for k in ("mae","mfe"):
         if run["metrics"].get(k) is None:reasons.append(k+"_missing")
-    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model")
+    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","order_count","fill_count")
     for k in required_evidence:
         if not run.get(k):reasons.append(k+"_missing")
+    if run.get("swap_gate",{}).get("ready") is False:reasons.append("swap_schedule_required")
+    if run.get("trade_count",len(run.get("trades",[])))<=0:reasons.append("zero_trades")
     run["evaluation"]={"decision":"HOLD" if reasons else "PASS","reasons":sorted(set(reasons))}
     dashboard_path=out/"dashboard.png";dashboard(run,dashboard_path)
     run["dashboard"]={"run_id":run["run_id"],"sha256":hashlib.sha256(dashboard_path.read_bytes()).hexdigest(),"path":"dashboard.png"}
