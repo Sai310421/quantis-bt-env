@@ -1,6 +1,8 @@
 """Phase 2 compiler: MQL parser result -> typed Strategy IR."""
 from mql_parser import MQLParseResult
+from control_flow import extract_control_flow
 from strategy_ir import *
+from dataclasses import asdict
 
 SIDE={"Buy":"BUY","BuyLimit":"BUY","BuyStop":"BUY","BuyStopLimit":"BUY",
       "Sell":"SELL","SellLimit":"SELL","SellStop":"SELL","SellStopLimit":"SELL"}
@@ -13,15 +15,20 @@ def _sym_tf(args):
     tf=args[1] if len(args)>1 else None
     return sym,tf
 
-def build_strategy_ir(p:MQLParseResult)->StrategyIR:
+def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
+    cf=extract_control_flow(raw_source) if raw_source is not None else None
     indicators=[]
     for n,x in enumerate(p.indicators):
         sym,tf=_sym_tf(x.args)
         indicators.append(IndicatorIR(f"ind{n+1}",x.api,sym,tf,list(x.args),x.assigned_to))
     orders=[]
+    cf_orders=[x for x in (cf.actions if cf else []) if x.kind=="order"]
     for n,x in enumerate(p.orders):
-        orders.append(OrderIntentIR(f"ord{n+1}",x.api,SIDE.get(x.api),TYPE.get(x.api,"UNKNOWN"),list(x.args),x.receiver))
+        cx=cf_orders[n] if n<len(cf_orders) and cf_orders[n].api==x.api else None
+        orders.append(OrderIntentIR(f"ord{n+1}",x.api,SIDE.get(x.api),TYPE.get(x.api,"UNKNOWN"),list(x.args),x.receiver,
+                                    list(cx.guards) if cx else [],cx.loop if cx else None,cx.event if cx else None))
     blockers=list(p.unsupported)
+    if cf: blockers += cf.blockers
     # A strategy with order calls but no tick/timer/trade event cannot be promoted safely.
     if orders and not set(p.events)&{"OnTick","OnTimer","OnTrade","OnTradeTransaction"}:
         blockers.append("no_execution_event")
@@ -43,7 +50,9 @@ def build_strategy_ir(p:MQLParseResult)->StrategyIR:
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,
         lifecycle=LifecycleIR(list(p.events),[{"return_type":x.return_type,"name":x.name,"params":x.params} for x in p.functions]),
-        state=StateIR(list(p.position_apis),list(p.order_management_apis)),
+        state=StateIR(list(p.position_apis),list(p.order_management_apis),
+                      [asdict(x) for x in cf.actions if x.kind!="order"] if cf else [],
+                      list(cf.copy_buffers) if cf else []),
         dependencies=DependencyIR(list(p.includes),list(p.external_dependencies)),
         unsupported=list(p.unsupported),warnings=warnings,
         conversion_status=status,conversion_fidelity=fidelity,blockers=sorted(set(blockers)))
