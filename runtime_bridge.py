@@ -3,6 +3,7 @@ from dataclasses import dataclass,asdict
 from existing_nautilus_runtime import RUNTIME
 from semantic_compiler import validate_semantics
 from gold_dip_harvest_lowering import validate_gold_dip_harvest_ir
+from registered_data import infer_registered_symbol,resolve_registered
 import hashlib,json
 
 class RuntimeContractError(RuntimeError): pass
@@ -12,9 +13,18 @@ def _binding(values, runtime_name):
     if vals:return vals
     return [runtime_name]
 
-def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M5", units_per_lot=None):
+def build_runtime_contract(ir, strategy_source:str, symbol=None, timeframe=None, units_per_lot=None):
     is_gdh=not validate_gold_dip_harvest_ir(ir)
     sem=validate_semantics(ir)
+    symbol,symbol_source=infer_registered_symbol(ir,symbol)
+    inferred_tfs=[str(x).upper().replace("PERIOD_","").replace('"',"") for x in ir.timeframes if x not in ("_Period","PERIOD_CURRENT")]
+    if timeframe is None:
+        timeframe=("M5" if is_gdh else (inferred_tfs[0] if len(set(inferred_tfs))==1 else "M1"))
+        timeframe_source="profile_default" if is_gdh or not inferred_tfs else "source_literal"
+    else: timeframe_source="explicit"
+    market=resolve_registered(symbol,timeframe)
+    if units_per_lot is None: units_per_lot=market.get("units_per_lot")
+    units_source="registry" if market.get("units_per_lot")==units_per_lot else "explicit"
     if not is_gdh and not sem.ready:
         raise RuntimeContractError("semantic_gate:"+",".join(sem.blockers))
     symbols=_binding(ir.symbols,symbol)
@@ -31,6 +41,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
     return {
       "schema":"quantis-runtime-contract/0.1","status":"READY_FOR_RAW_BIDASK_RUNTIME",
       "runtime":asdict(RUNTIME),"symbol":symbol.upper(),"timeframe":normtf,
+      "resolution":{"symbol":symbol_source,"timeframe":timeframe_source,"units_per_lot":units_source},
       "data":{"kind":"RAW_BIDASK","nautilus_type":"QuoteTick","ohlc_fallback":False},
       "strategy_sha256":sha,
       "compiler_profile":"GOLD_DIP_HARVEST_V1" if is_gdh else sem.compiler_profile,
@@ -40,7 +51,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
       "fail_closed":True
     }
 
-def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M5",units_per_lot=None):
+def write_bundle(ir,strategy_source,out_dir,symbol=None,timeframe=None,units_per_lot=None):
     from pathlib import Path
     p=Path(out_dir);p.mkdir(parents=True,exist_ok=True)
     contract=build_runtime_contract(ir,strategy_source,symbol,timeframe,units_per_lot)
