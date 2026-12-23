@@ -78,3 +78,16 @@ void OnTick() {
 def test_period_current_is_runtime_binding():
     r=parse_mql_text("void OnTick(){ datetime t=iTime(_Symbol,PERIOD_CURRENT,0); }")
     assert "_Period" in r.timeframes
+
+
+def test_fail_closed_dynamic_custom_indicator():
+    r=parse_mql_text('int h; int OnInit(){ h=iCustom(_Symbol,_Period,"VendorCustom"); return 0; } void OnTick(){}')
+    assert "iCustom_semantics" in r.unsupported
+
+def test_order_management_and_timer_surface():
+    r=parse_mql_text('void OnTimer(){ for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i)) trade.OrderDelete(i); } } void OnTick(){}')
+    assert "OnTimer" in r.events
+    assert "OrdersTotal" in r.order_management_apis
+    assert "OrderSelect" in r.order_management_apis
+    assert "OrderDelete" in r.order_management_apis
+    assert r.control_constructs["for"]==1
