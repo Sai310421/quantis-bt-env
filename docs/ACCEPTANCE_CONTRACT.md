@@ -138,3 +138,10 @@ On any failed gate:
 5. stop only at EVIDENCE_COMPLETE or a documented external blocker.
 
 Intermediate artifacts are never counted as final success.
+
+
+## 10. Per-phase promotion gate
+
+Every phase MUST satisfy the inventory, forward-contract, reverse-contract, boundary-semantics, regression, residual-scan and execution-evidence gates in `docs/PHASE_GATE_CONTRACT.md` before promotion. A downstream discovery attributable to an upstream phase reopens that upstream phase and invalidates affected downstream evidence.
+
+After the final repair, one complete pass with zero newly discovered defects is mandatory before EVIDENCE_COMPLETE.
