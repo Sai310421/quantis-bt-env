@@ -16,6 +16,7 @@ FORBIDDEN={
    r'_atr\(h\[:-1\],l\[:-1\],c\[:-1\],self\.ap\)',
  ],
  "quantis_e2e.py":[r'oos_locked_before_selection'],
+ "cost_model.py":[r'RAW_FILL_MINUS_TOUCH'],
  ".github/workflows/phase9-e2e.yml":[r'xauusd-raw-bidask-20260225-90d-'],
 }
 def main():
