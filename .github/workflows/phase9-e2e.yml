@@ -23,7 +23,7 @@ jobs:
           from registered_data import resolve_registered
           from cost_model import CostModel,validate_cost_model
           d=resolve_registered('XAUUSD','M5');assert d['kind']=='RAW_BIDASK' and d['ohlc_fallback'] is False
-          c=validate_cost_model(CostModel());assert c['ready'];assert c['net_commission_per_lot_side']==10.0
+          c=validate_cost_model(CostModel());assert c['ready'];assert c['commission_per_lot_side']==12.0;assert c['rebates_in_performance'] is False
           print({'data':d,'cost_gate':c})
           PY
       - uses: actions/upload-artifact@v4
