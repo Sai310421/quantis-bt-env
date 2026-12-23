@@ -28,3 +28,13 @@ jobs:
       - run: python -m pip install pytest
       - run: python -m py_compile mql_parser.py strategy_ir.py control_flow.py ir_builder.py
       - run: python -m pytest -q tests/test_ir_builder.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-parser-bundle
+          path: |
+            mql_parser.py
+            strategy_ir.py
+            control_flow.py
+            ir_builder.py
+            tests/test_ir_builder.py
