@@ -27,9 +27,11 @@ def main():
   for pat in FORBIDDEN.get(rel,[]):
    if re.search(pat,s):errors.append(f"forbidden:{rel}:{pat}")
  ac=json.loads((ROOT/"acceptance_contract.json").read_text())
- required={"mae_price","mfe_price","holding_time_sec","daily_pnl","weekly_pnl","monthly_pnl"}
+ required={"mae_price","mfe_price","holding_time_sec","daily_pnl","weekly_pnl","monthly_pnl","daily_return","weekly_return","monthly_return"}
  missing=required-set(ac["required_metrics"])
  if missing:errors.append("acceptance_metrics_missing:"+",".join(sorted(missing)))
+ if ac.get("phase_gate_contract")!="docs/PHASE_GATE_CONTRACT.md":errors.append("phase_gate_contract_not_bound")
+ if ac.get("final_pass",{}).get("zero_new_defects_required") is not True:errors.append("zero_new_defects_gate_missing")
  for k in ("units_per_lot_missing_blocks_pass","less_than_90_observed_trading_days_blocks_pass","reference_oracle_cannot_be_primary_evidence"):
   if ac.get("fail_closed",{}).get(k) is not True:errors.append("fail_closed_missing:"+k)
  if errors:
