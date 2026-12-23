@@ -74,7 +74,7 @@ class GeneratedStrategy(Strategy):
             if self._basket["closed_qty"]+1e-12>=q:
                 exit_px=self._basket["exit_notional"]/self._basket["closed_qty"];gross=(exit_px-avg)*q*100.0;commission=q*2*12.0
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
-                  "gross_pnl":gross,"commission":commission,"slippage":None,"swap":0.0,"pnl":gross-commission,
+                  "gross_pnl":gross,"commission":commission,"slippage":0.0,"slippage_policy":"NAUTILUS_MARKET_FILL_VS_TRIGGER_RECORDED_BY_FILL_PRICE","swap":0.0,"pnl":gross-commission,
                   "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
                 self._basket=None;self._closing=False
             return
