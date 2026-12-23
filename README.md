@@ -5,7 +5,7 @@ User-facing input is **strategy source code**, not a precomputed trade list and 
 ## Canonical pipeline
 
 ```text
-.mq5 / .mq4 / Pine / Python
+.mq5 / .mq4 [PRIMARY] / Pine [OPTIONAL MIGRATION] / Python
         |
         v
 QUANTIS Source Analyzer
@@ -82,3 +82,15 @@ A strategy cannot receive PASS/HOLD/REJECT until all applicable gates complete:
 ## Current state
 
 Phase completion is now governed by the normative E2E acceptance contract. The architecture and source-first entry layer are implemented. The full MQL AST/IR compiler, Data Registry resolver, Nautilus adapter, WFA/OOS and Monte Carlo execution layers are **not yet complete** and must not be represented as completed BT functionality.
+
+
+## Phase 3.5 — optional Pine / TradingView migration gate
+
+TradingView is not a production dependency. Pine is accepted only as an optional source/reference for migration.
+
+```text
+Pine v5/v6 -> Pine Parser -> repaint/lookahead/bar-confirmation gate
+           -> common Strategy IR -> Python Reference / KLineChart / Phase 4
+```
+
+The gate fails closed for `request.security(...lookahead_on)` and for strategy-order sources whose bar-confirmation semantics are unresolved. Pine raw source, security-call metadata, timeframes and repaint-risk inventory are retained in the common IR. MQL remains the primary source path.
