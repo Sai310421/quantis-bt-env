@@ -58,10 +58,13 @@ class GeneratedConfig(StrategyConfig, frozen=True):
 class GeneratedStrategy(Strategy):
     def __init__(self,config,params=None):
         super().__init__(config);p=params or {}
-        self.rp=int(p.get("RSIPeriod",5));self.rl=float(p.get("RSILow",24.0))
-        self.ap=int(p.get("ATRPeriod",108));self.am=float(p.get("ATRMult",2.5))
-        self.maxp=int(p.get("MaxPositions",200));self.growth=float(p.get("GrowthFactor",1.15))
-        self.ma=int(p.get("MAPeriod",288));self.lot=float(p.get("Lots",0.01))
+        self.rp=int(p.get("Inp_RsiPeriod",p.get("RSIPeriod",5)));self.rl=float(p.get("Inp_RsiBuyLevel",p.get("RSILow",24.0))
+        self.ap=int(p.get("Inp_AtrPeriod",p.get("ATRPeriod",108)));self.am=float(p.get("Inp_AtrMulti",p.get("ATRMult",2.5))
+        self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200)));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15))
+        self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288)));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01)))
+        self.first_mult=float(p.get("Inp_FirstLotMult",1.0));self.close_positive=bool(p.get("Inp_CloseOnTotalPositive",True))
+        self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0))
+        self.min_margin_level=float(p.get("Inp_MinMarginLevel",200.0));self.max_spread_pips=float(p.get("Inp_MaxSpreadPips",50.0))
         self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
@@ -109,15 +112,18 @@ class GeneratedStrategy(Strategy):
     def _closed_bar(self,bid,ask):
         c=[x[3] for x in self.bars];h=[x[1] for x in self.bars];l=[x[2] for x in self.bars]
         n,lowest,profit=self._survey(bid)
-        if n and profit>0:self._close_all();return
-        if n>=self.maxp or len(c)<self.ma+3:return
+        if n and self.close_positive and profit>0:self._close_all();return
+        if n>=self.maxp:return
+        warm=max(self.rp+2,self.ap+1,(self.ma+3 if self.ma>0 else 0))
+        if len(c)<warm:return
         r1=_rsi(c,self.rp);r0=_rsi(c[:-1],self.rp)
         if r1 is None or r0 is None:return
         crossed=r1<self.rl and r0>=self.rl
         if n==0:
             if not crossed:return
-            sma=sum(c[-self.ma:])/self.ma
-            if bid<sma:return
+            if self.ma>0:
+                sma=sum(c[-self.ma:])/self.ma
+                if bid<sma:return
         elif r1>=self.rl:return
         if n:
             a=_atr(h,l,c,self.ap)
@@ -127,10 +133,18 @@ class GeneratedStrategy(Strategy):
         # MQL volume is lots; Nautilus quantity is instrument units. Fail closed unless contract size is explicit.
         units_per_lot=float(self.config.units_per_lot)
         if units_per_lot<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_units_per_lot_missing")
-        qty=self.instrument.make_qty(self.lot*units_per_lot);self._expected_entries.append(ask)
+        lots=self.lot*(self.first_mult if n==0 and self.first_mult>1.0 else 1.0)
+        qty=self.instrument.make_qty(lots*units_per_lot);self._expected_entries.append(ask)
         self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty));self.audit["orders_submitted"]+=1
     def on_quote_tick(self,t):
         self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask;self._mark_audit(bid)
+        n,lowest,profit=self._survey(bid)
+        cap=0.0
+        if self.max_loss_money>0:cap=self.max_loss_money
+        if self.max_loss_pct>0 and self.capital>0:
+            by_pct=self.capital*self.max_loss_pct/100.0;cap=min(cap,by_pct) if cap>0 else by_pct
+        if n>0 and cap>0 and profit<=-cap:self._close_all();return
+        if self.max_spread_pips>0 and ask-bid>self.max_spread_pips*0.01:return
         sec=int(t.ts_event)//1_000_000_000;bucket=(sec//300)*300
         if self.cur is None:self.cur=[bucket,bid,bid,bid];return
         if bucket!=self.cur[0]:
