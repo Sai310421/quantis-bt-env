@@ -1,17 +1,17 @@
-"""Nautilus adapter gate.
-
-This module intentionally refuses unsupported IR rather than fabricating a backtest.
-Concrete Strategy generation is enabled only after the source constructs are represented
-semantically in StrategyIR.
+"""Nautilus adapter for QUANTIS Strategy IR.
+Phase 3 only promotes semantics explicitly approved by semantic_compiler.
 """
+from semantic_compiler import validate_semantics,generate_nautilus_source,CompileError
+
 class NautilusAdapterError(RuntimeError): pass
 
-SUPPORTED_SOURCE={"python"}
-
-def build_nautilus_strategy(ir):
-    if ir.source_type not in SUPPORTED_SOURCE:
-        raise NautilusAdapterError(
-            f"{ir.source_type} IR execution not yet fidelity-approved. "
-            "MQL must pass semantic compiler before Nautilus execution."
-        )
-    raise NautilusAdapterError("Python StrategyIR -> Nautilus strategy generator not implemented yet.")
+def build_nautilus_strategy(ir,class_name="GeneratedStrategy"):
+    report=validate_semantics(ir)
+    if not report.ready:
+        raise NautilusAdapterError("IR not fidelity-approved: "+", ".join(report.blockers))
+    try:
+        return {"status":"COMPILED","source":generate_nautilus_source(ir,class_name),
+                "chronology":report.chronology,"bid_ask_policy":report.bid_ask_policy,
+                "supported":report.supported}
+    except CompileError as e:
+        raise NautilusAdapterError(str(e)) from e
