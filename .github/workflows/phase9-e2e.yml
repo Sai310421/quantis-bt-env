@@ -37,7 +37,6 @@ jobs:
           python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py tools/phase_gate_audit.py
           python tools/phase_gate_audit.py
           python -m pytest -q
-          pytest -q tests/test_ir_builder.py::test_same_line_multiple_functions_are_preserved tests/test_ir_builder.py tests/test_pine_migration.py tests/test_semantic_compiler.py tests/test_gold_dip_harvest_lowering.py tests/test_runtime_bridge.py tests/test_quantis_e2e.py
           python - <<'PY'
           from mql_parser import parse_mql_text
           from ir_builder import build_strategy_ir
