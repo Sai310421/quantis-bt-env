@@ -17,3 +17,5 @@ Per docs/ACCEPTANCE_CONTRACT.md, a workflow file without an actual run is not ev
 
 ## Required completion event
 Run `.github/workflows/phase9-e2e.yml` once from GitHub Actions (workflow_dispatch), or make a normal Git push that triggers it. After that run exists, QUANTIS can inspect logs/artifacts and Ralph-loop any failures.
+
+Trigger marker: cashback-excluded E2E acceptance rerun.
