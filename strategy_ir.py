@@ -15,6 +15,7 @@ class IndicatorIR:
 @dataclass
 class OrderIntentIR:
     id:str; api:str; side:str|None; order_type:str; args:list[str]=field(default_factory=list); receiver:str|None=None
+    guards:list[str]=field(default_factory=list); loop:str|None=None; event:str|None=None
 @dataclass
 class LifecycleIR:
     events:list[str]=field(default_factory=list)
@@ -23,13 +24,15 @@ class LifecycleIR:
 class StateIR:
     position_apis:list[str]=field(default_factory=list)
     order_management_apis:list[str]=field(default_factory=list)
+    actions:list[dict[str,Any]]=field(default_factory=list)
+    copy_buffers:list[dict[str,Any]]=field(default_factory=list)
 @dataclass
 class DependencyIR:
     includes:list[str]=field(default_factory=list)
     external:list[str]=field(default_factory=list)
 @dataclass
 class StrategyIR:
-    schema_version:str="0.2"
+    schema_version:str="0.3"
     source_type:str="unknown"
     symbols:list[str]=field(default_factory=list)
     timeframes:list[str]=field(default_factory=list)
