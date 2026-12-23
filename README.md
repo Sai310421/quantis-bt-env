@@ -56,6 +56,10 @@ python source_pipeline.py FXIJ_TrendFilterRange.mq5
 
 The analyzer currently identifies source type, common symbols/timeframes, indicators, order APIs and external dependencies. It deliberately returns `ANALYZED_NOT_BACKTESTED` until the remaining pipeline has actually executed.
 
+## Normative completion contract
+
+The authoritative product/E2E completion definition is [docs/ACCEPTANCE_CONTRACT.md](docs/ACCEPTANCE_CONTRACT.md), mirrored for automation by `acceptance_contract.json`. If this README or a phase document conflicts with that contract, the acceptance contract wins. A commit, generated workflow, test file, or isolated phase output is not completion evidence.
+
 ## Required completion criteria
 
 A strategy cannot receive PASS/HOLD/REJECT until all applicable gates complete:
@@ -71,7 +75,10 @@ A strategy cannot receive PASS/HOLD/REJECT until all applicable gates complete:
 9. Monte Carlo / sequence-risk analysis completed.
 10. Reference-engine differential check completed.
 11. For MQL production candidates, MT5 Strategy Tester trade-by-trade cross-check completed.
+12. Sortino, Kelly f*, Avg R, RF, Total/Day/Week/Month trade frequency, Avg Lots, Daily/Weekly/Monthly P&L, Green Months, Max consecutive losses and Cost % calculated.
+13. QUANTIS dashboard generated from the same immutable run evidence, including Equity, Daily P&L, Drawdown and KPI summary.
+14. A structurally diverse acceptance suite passes without manual generated-strategy edits.
 
 ## Current state
 
-The architecture and source-first entry layer are implemented. The full MQL AST/IR compiler, Data Registry resolver, Nautilus adapter, WFA/OOS and Monte Carlo execution layers are **not yet complete** and must not be represented as completed BT functionality.
+Phase completion is now governed by the normative E2E acceptance contract. The architecture and source-first entry layer are implemented. The full MQL AST/IR compiler, Data Registry resolver, Nautilus adapter, WFA/OOS and Monte Carlo execution layers are **not yet complete** and must not be represented as completed BT functionality.
