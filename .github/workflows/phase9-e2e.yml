@@ -20,7 +20,7 @@ jobs:
       - run: python -m pip install numpy pandas matplotlib pytest
       - name: Static and regression gates
         run: |
-          python -m py_compile semantic_compiler.py gold_dip_harvest_lowering.py registered_data.py cost_model.py quantis_e2e.py
+          python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py
           python -m pytest -q
           pytest -q tests/test_ir_builder.py::test_same_line_multiple_functions_are_preserved tests/test_ir_builder.py tests/test_pine_migration.py tests/test_semantic_compiler.py tests/test_gold_dip_harvest_lowering.py tests/test_runtime_bridge.py tests/test_quantis_e2e.py
           python - <<'PY'
