@@ -18,8 +18,10 @@ def test_guards_loops_and_copybuffer():
     close=next(x for x in c.actions if x.api=="PositionClose")
     assert close.guards==["trend"]
     assert c.copy_buffers[0]["closed_bar"] is True
-    assert not c.blockers
+    assert "path_sensitive_early_return:OnTick" in c.blockers
 
-def test_unbraced_control_flow_blocks():
+def test_unbraced_single_statement_is_preserved():
     c=extract_control_flow('void OnTick(){ if(x) trade.Buy(1); }')
-    assert any(x.startswith("unbraced_control_flow") for x in c.blockers)
+    buy=next(x for x in c.actions if x.api=="Buy")
+    assert buy.guards==["x"]
+    assert not any(x.startswith("unresolved_unbraced_control_flow") for x in c.blockers)
