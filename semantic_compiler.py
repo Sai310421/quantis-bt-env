@@ -34,6 +34,17 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
     # Phase 3 cannot preserve arbitrary MQL control flow yet. Require no unknown external deps.
     if ir.dependencies.external: b += ["external:"+x for x in ir.dependencies.external]
     if not ir.orders: b.append("no_order_intent")
+    for o in ir.orders:
+        if o.loop: b.append("loop_codegen_pending:"+o.id)
+        for g in o.guards:
+            # Guards are now preserved. Phase-3 promotion requires a compilable expression subset.
+            if re.search(r'\b(?:CopyBuffer|CopyRates|OrderCalc|SymbolInfo|AccountInfo|Math[A-Z]|i[A-Z])\s*\(',g):
+                b.append("guard_runtime_call:"+o.id)
+    for a in ir.state.actions:
+        if a.get("api") in ("OrderDelete","PositionClose"):
+            s.append("state:"+a.get("api"))
+    for cb in ir.state.copy_buffers:
+        if not cb.get("closed_bar"): b.append("copybuffer_live_bar")
     return CompileReport(not b,sorted(set(b)),sorted(set(s)))
 
 def _py_literal(expr):
