@@ -57,7 +57,7 @@ class GeneratedStrategy(Strategy):
         self.ap=int(p.get("ATRPeriod",108));self.am=float(p.get("ATRMult",2.5))
         self.maxp=int(p.get("MaxPositions",200));self.growth=float(p.get("GrowthFactor",1.15))
         self.ma=int(p.get("MAPeriod",288));self.lot=float(p.get("Lots",0.01))
-        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None
+        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0}
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
@@ -71,7 +71,8 @@ class GeneratedStrategy(Strategy):
         pnl=sum(float(x.unrealized_pnl(self.instrument.make_price(bid)).as_double()) for x in ps)
         return len(ps),min(opens) if opens else 0.0,pnl
     def _close_all(self):
-        for p in self._positions():self.close_position(p)
+        ps=self._positions();self.audit["basket_closes"]+=1 if ps else 0
+        for p in ps:self.close_position(p)
     def _closed_bar(self,bid,ask):
         c=[x[3] for x in self.bars];h=[x[1] for x in self.bars];l=[x[2] for x in self.bars]
         n,lowest,profit=self._survey(bid)
@@ -91,9 +92,9 @@ class GeneratedStrategy(Strategy):
             need=a*self.am*(self.growth**(n-1) if self.growth>1 else 1)
             if lowest-ask<need:return
         qty=self.instrument.make_qty(self.lot)
-        self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty))
+        self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty));self.audit["orders_submitted"]+=1
     def on_quote_tick(self,t):
-        bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask
+        self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask
         sec=int(t.ts_event)//1_000_000_000;bucket=(sec//300)*300
         if self.cur is None:self.cur=[bucket,bid,bid,bid];return
         if bucket!=self.cur[0]:
