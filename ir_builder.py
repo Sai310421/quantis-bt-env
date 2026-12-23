@@ -28,6 +28,8 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
         orders.append(OrderIntentIR(f"ord{n+1}",x.api,SIDE.get(x.api),TYPE.get(x.api,"UNKNOWN"),list(x.args),x.receiver,
                                     list(cx.guards) if cx else [],cx.loop if cx else None,cx.event if cx else None))
     blockers=list(p.unsupported)
+    # Semantic preservation prerequisites for Phase 3: parser inventory must survive into IR.
+    if raw_source is not None and p.copy_buffer_calls and not (cf and cf.copy_buffers): blockers.append("copybuffer_control_flow_unresolved")
     if cf: blockers += cf.blockers
     # A strategy with order calls but no tick/timer/trade event cannot be promoted safely.
     if orders and not set(p.events)&{"OnTick","OnTimer","OnTrade","OnTradeTransaction"}:
@@ -49,10 +51,12 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
         parameters=[ParameterIR(x.name,x.type,x.default,x.group) for x in p.inputs],
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,
-        lifecycle=LifecycleIR(list(p.events),[{"return_type":x.return_type,"name":x.name,"params":x.params} for x in p.functions]),
-        state=StateIR(list(p.position_apis),list(p.order_management_apis),list(p.runtime_apis),
-                      [asdict(x) for x in cf.actions if x.kind!="order"] if cf else [],
-                      list(cf.copy_buffers) if cf else []),
+        lifecycle=LifecycleIR(list(p.events),[FunctionIR(x.return_type,x.name,x.params,list(x.param_modes)) for x in p.functions]),
+        state=StateIR(
+            [VariableIR(x.scope,x.type,x.name,x.initializer,x.is_array) for x in p.variables],
+            list(p.position_apis),list(p.order_management_apis),list(p.runtime_apis),
+            [asdict(x) for x in cf.actions if x.kind!="order"] if cf else [],
+            list(cf.copy_buffers) if cf else [],dict(p.control_constructs)),
         dependencies=DependencyIR(list(p.includes),list(p.external_dependencies)),
         unsupported=list(p.unsupported),warnings=warnings,
         conversion_status=status,conversion_fidelity=fidelity,blockers=sorted(set(blockers)),raw_source=raw_source)
