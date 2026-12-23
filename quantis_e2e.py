@@ -43,8 +43,8 @@ def mc(trades,runs=1000,seed=310421):
     if not len(p):return {"status":"INSUFFICIENT"}
     rng=np.random.default_rng(seed);final=[];dds=[]
     for _ in range(runs):
-        s=rng.permutation(p);eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
-    return {"status":"COMPLETE","runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
+        s=rng.choice(p,size=len(p),replace=True);eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
+    return {"status":"COMPLETE","method":"IID_TRADE_BOOTSTRAP","runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
 
 def dashboard(run,path):
     import matplotlib.pyplot as plt
