@@ -50,7 +50,7 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,
         lifecycle=LifecycleIR(list(p.events),[{"return_type":x.return_type,"name":x.name,"params":x.params} for x in p.functions]),
-        state=StateIR(list(p.position_apis),list(p.order_management_apis),
+        state=StateIR(list(p.position_apis),list(p.order_management_apis),list(p.runtime_apis),
                       [asdict(x) for x in cf.actions if x.kind!="order"] if cf else [],
                       list(cf.copy_buffers) if cf else []),
         dependencies=DependencyIR(list(p.includes),list(p.external_dependencies)),
