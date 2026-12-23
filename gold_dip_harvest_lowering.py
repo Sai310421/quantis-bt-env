@@ -57,7 +57,7 @@ class GeneratedStrategy(Strategy):
         self.ap=int(p.get("ATRPeriod",108));self.am=float(p.get("ATRMult",2.5))
         self.maxp=int(p.get("MaxPositions",200));self.growth=float(p.get("GrowthFactor",1.15))
         self.ma=int(p.get("MAPeriod",288));self.lot=float(p.get("Lots",0.01))
-        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False
+        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
@@ -73,13 +73,17 @@ class GeneratedStrategy(Strategy):
             self._basket["exit_notional"]=self._basket.get("exit_notional",0.0)+px*qty
             if self._basket["closed_qty"]+1e-12>=q:
                 exit_px=self._basket["exit_notional"]/self._basket["closed_qty"];gross=(exit_px-avg)*q*100.0;commission=q*2*12.0
+                entry_slip=sum(max(0.0,x["price"]-x.get("expected",x["price"]))*x["qty"]*100.0 for x in self._basket["entries"])
+                exit_slip=max(0.0,(self._expected_exit if self._expected_exit is not None else exit_px)-exit_px)*q*100.0
+                slippage=entry_slip+exit_slip
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
-                  "gross_pnl":gross,"commission":commission,"slippage":0.0,"slippage_policy":"NAUTILUS_MARKET_FILL_VS_TRIGGER_RECORDED_BY_FILL_PRICE","swap":0.0,"pnl":gross-commission,
+                  "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"ACTUAL_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission,
                   "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
-                self._basket=None;self._closing=False
+                self._basket=None;self._closing=False;self._expected_exit=None
             return
         if self._basket is None:self._basket={"entry_ts":ts,"entries":[],"mae":0.0,"mfe":0.0}
-        self._basket["entries"].append({"price":px,"qty":qty,"ts":ts})
+        expected=self._expected_entries.pop(0) if self._expected_entries else px
+        self._basket["entries"].append({"price":px,"qty":qty,"ts":ts,"expected":expected})
     def _mark_audit(self,bid):
         if not self._basket or not self._basket["entries"]:return
         q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
@@ -92,7 +96,7 @@ class GeneratedStrategy(Strategy):
         return len(ps),min(opens) if opens else 0.0,pnl
     def _close_all(self):
         ps=self._positions();self.audit["basket_closes"]+=1 if ps else 0
-        if ps:self._closing=True
+        if ps:self._closing=True;self._expected_exit=self.last_bid
         for p in ps:self.close_position(p)
     def _closed_bar(self,bid,ask):
         c=[x[3] for x in self.bars];h=[x[1] for x in self.bars];l=[x[2] for x in self.bars]
@@ -112,7 +116,7 @@ class GeneratedStrategy(Strategy):
             if not a or a<=0:return
             need=a*self.am*(self.growth**(n-1) if self.growth>1 else 1)
             if lowest-ask<need:return
-        qty=self.instrument.make_qty(self.lot)
+        qty=self.instrument.make_qty(self.lot);self._expected_entries.append(ask)
         self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty));self.audit["orders_submitted"]+=1
     def on_quote_tick(self,t):
         self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask;self._mark_audit(bid)
