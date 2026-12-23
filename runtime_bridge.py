@@ -2,6 +2,7 @@
 from dataclasses import dataclass,asdict
 from existing_nautilus_runtime import RUNTIME
 from semantic_compiler import validate_semantics
+from gold_dip_harvest_lowering import validate_gold_dip_harvest_ir
 import hashlib,json
 
 class RuntimeContractError(RuntimeError): pass
@@ -12,8 +13,10 @@ def _binding(values, runtime_name):
     return [runtime_name]
 
 def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M1"):
+    is_gdh=not validate_gold_dip_harvest_ir(ir)
     sem=validate_semantics(ir)
-    if not sem.ready: raise RuntimeContractError("semantic_gate:"+",".join(sem.blockers))
+    if not is_gdh and not sem.ready:
+        raise RuntimeContractError("semantic_gate:"+",".join(sem.blockers))
     symbols=_binding(ir.symbols,symbol)
     tfs=_binding(ir.timeframes,timeframe)
     if symbol.upper() not in [x.upper().replace('"',"") for x in symbols]:
@@ -26,7 +29,10 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
       "schema":"quantis-runtime-contract/0.1","status":"READY_FOR_RAW_BIDASK_RUNTIME",
       "runtime":asdict(RUNTIME),"symbol":symbol.upper(),"timeframe":normtf,
       "data":{"kind":"RAW_BIDASK","nautilus_type":"QuoteTick","ohlc_fallback":False},
-      "strategy_sha256":sha,"chronology":sem.chronology,"bid_ask_policy":sem.bid_ask_policy,
+      "strategy_sha256":sha,
+      "compiler_profile":"GOLD_DIP_HARVEST_V1" if is_gdh else sem.compiler_profile,
+      "chronology":"QUOTE_TICK_CAUSAL_M5" if is_gdh else sem.chronology,
+      "bid_ask_policy":"BUY@ASK via market order; basket close at BID" if is_gdh else sem.bid_ask_policy,
       "fail_closed":True
     }
 
