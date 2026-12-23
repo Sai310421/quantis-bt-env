@@ -22,6 +22,10 @@ class OrderCall:
 @dataclass
 class FunctionDecl:
     return_type: str; name: str; params: str
+    param_modes: list[str]=field(default_factory=list)
+@dataclass
+class VariableDecl:
+    scope: str; type: str; name: str; initializer: Optional[str]=None; is_array: bool=False
 @dataclass
 class MQLParseResult:
     source_type: str
@@ -30,6 +34,9 @@ class MQLParseResult:
     indicators: list[IndicatorCall]=field(default_factory=list)
     orders: list[OrderCall]=field(default_factory=list)
     functions: list[FunctionDecl]=field(default_factory=list)
+    variables: list[VariableDecl]=field(default_factory=list)
+    copy_buffer_calls: list[list[str]]=field(default_factory=list)
+    control_constructs: dict[str,int]=field(default_factory=dict)
     events: list[str]=field(default_factory=list)
     symbols: list[str]=field(default_factory=list)
     timeframes: list[str]=field(default_factory=list)
@@ -94,7 +101,7 @@ INDICATORS={"iMA","iATR","iRSI","iMACD","iBands","iADX","iCCI","iStochastic","iC
 ORDERS={"Buy","Sell","BuyLimit","SellLimit","BuyStop","SellStop","BuyStopLimit","SellStopLimit","OrderSend"}
 POSITION_APIS={"PositionsTotal","PositionSelect","PositionSelectByTicket","PositionGetDouble","PositionGetInteger","PositionGetString","PositionClose","PositionModify"}
 ORDER_MGMT={"OrdersTotal","OrderSelect","OrderGetDouble","OrderGetInteger","OrderGetString","OrderDelete","OrderModify"}
-RUNTIME_APIS={"AccountInfoDouble","SymbolInfoDouble","SymbolInfoInteger","SymbolInfoTick","iTime","MathMin","MathMax","MathPow","NormalizeDouble","PositionGetTicket","SetExpertMagicNumber"}
+RUNTIME_APIS={"AccountInfoDouble","AccountInfoInteger","SymbolInfoDouble","SymbolInfoInteger","SymbolInfoString","SymbolInfoTick","iTime","iBarShift","Bars","MathMin","MathMax","MathPow","MathAbs","MathFloor","MathCeil","NormalizeDouble","PositionGetTicket","SetExpertMagicNumber","CopyBuffer","CopyRates","CopyTime","CopyOpen","CopyHigh","CopyLow","CopyClose"}
 EVENTS={"OnInit","OnDeinit","OnTick","OnTimer","OnTrade","OnTradeTransaction","OnBookEvent","OnChartEvent","OnTester"}
 RISKY={"WebRequest":"external_http","SocketCreate":"socket","SocketConnect":"socket","#import":"native_import","ResourceCreate":"resource","EventSetMillisecondTimer":"subsecond_timer"}
 
@@ -126,9 +133,41 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     r.runtime_apis=sorted({api for _,api,_,_ in _calls(text,RUNTIME_APIS)})
     # Function declarations; excludes control statements through return-type requirement.
     fp=re.compile(r'(?m)^\s*(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
-    for m in fp.finditer(text): r.functions.append(FunctionDecl(m.group(1),m.group(2),m.group(3).strip()))
+    for m in fp.finditer(text):
+        params=m.group(3).strip()
+        modes=[]
+        for p in split_args(params):
+            modes.append("ref" if re.search(r'(^|\\s)&\\s*[A-Za-z_]\\w*',p) else "value")
+        r.functions.append(FunctionDecl(m.group(1),m.group(2),params,modes))
     r.events=sorted({f.name for f in r.functions if f.name in EVENTS})
-    r.timeframes=sorted(set(re.findall(r'\bPERIOD_(M1|M2|M3|M4|M5|M6|M10|M12|M15|M20|M30|H1|H2|H3|H4|H6|H8|H12|D1|W1|MN1)\b',text)))
+    # Global declarations are semantic state. Function-local declarations are intentionally left to the AST/IR stage.
+    masked=text
+    spans=[]
+    for m in fp.finditer(text):
+        op=text.find("{",m.start()); depth=0; q=None; i=op
+        while i>=0 and i<len(text):
+            ch=text[i]
+            if q:
+                if ch==q and text[i-1]!="\\\\": q=None
+            elif ch in ("'",'"'): q=ch
+            elif ch=="{": depth+=1
+            elif ch=="}":
+                depth-=1
+                if depth==0: spans.append((m.start(),i+1)); break
+            i+=1
+    chars=list(masked)
+    for a,b in spans:
+        for i in range(a,b): chars[i]="\\n" if chars[i]=="\\n" else " "
+    globals_text="".join(chars)
+    vpat=re.compile(r'(?m)^\\s*(?!input\\b|enum\\b|#)(const\\s+)?([A-Za-z_]\\w*(?:\\s*::\\s*[A-Za-z_]\\w*)?)\\s+([A-Za-z_]\\w*)\\s*(\\[\\s*\\])?\\s*(?:=\\s*([^;]+))?;')
+    for m in vpat.finditer(globals_text):
+        r.variables.append(VariableDecl("global",m.group(2).replace(" ",""),m.group(3),(m.group(5) or "").strip() or None,bool(m.group(4))))
+    r.copy_buffer_calls=[args for _,api,args,_ in _calls(text,{"CopyBuffer"})]
+    r.control_constructs={k:len(re.findall(r'\\b'+k+r'\\s*\\(',text)) for k in ("if","for","while","switch")}
+    r.control_constructs["ternary"]=len(re.findall(r'\\?[^:;{}]+:',text))
+    r.timeframes=sorted(set(re.findall(r'\\bPERIOD_(M1|M2|M3|M4|M5|M6|M10|M12|M15|M20|M30|H1|H2|H3|H4|H6|H8|H12|D1|W1|MN1)\\b',text)))
+    if re.search(r'\\b(?:_Period|PERIOD_CURRENT)\\b',text): r.timeframes.append("_Period")
+    r.timeframes=sorted(set(r.timeframes))
     syms=set()
     for q in re.findall(r'"([^"\n]{2,40})"',text):
         if re.fullmatch(r'[A-Z0-9._/#-]{3,20}',q) and any(x in q.upper() for x in ("USD","XAU","XAG","BTC","ETH","NQ","GC")): syms.add(q)
