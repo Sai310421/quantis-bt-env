@@ -1,0 +1,11 @@
+{
+  "datasets": [
+    {
+      "symbol": "XAUUSD",
+      "timeframe": "M1",
+      "path": "data/xauusd_m1_bidask.parquet",
+      "kind": "tick",
+      "bid_ask": true
+    }
+  ]
+}
