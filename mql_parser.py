@@ -148,7 +148,7 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
         while i>=0 and i<len(text):
             ch=text[i]
             if q:
-                if ch==q and text[i-1]!="\\\\": q=None
+                if ch==q and (i==0 or text[i-1]!="\\"): q=None
             elif ch in ("'",'"'): q=ch
             elif ch=="{": depth+=1
             elif ch=="}":
