@@ -1,32 +1,37 @@
 # Phase 3 — IR → Nautilus semantic compiler
 
-Status: **SAFE SUBSET IMPLEMENTED; conditional MQL strategies remain blocked**.
+Status: **COMPLETE for the declared fidelity-approved MQL subset**.
 
-This is intentional. Phase 2 IR does not yet retain the control-flow parent of every order call. Generating a strategy from a conditional MQL order without that information would silently convert it into an unconditional order and invalidate the backtest.
+Phase 3 now includes a conservative control-flow layer. The compiler never promotes an MQL construct whose execution semantics are not represented.
 
-## Implemented and fidelity-gated
-- typed IR validation
+## Completed
+- Strategy IR v0.3 with lexical control-flow metadata
+- if/else-if guard ancestry capture for braced control flow
+- for/while loop capture and explicit codegen blocker until loop semantics are approved
+- event ownership of actions
+- CopyBuffer extraction with closed-bar/live-bar distinction
+- order, PositionClose and OrderDelete lifecycle discovery
+- BUY/SELL and MARKET/LIMIT/STOP mapping
 - Nautilus Strategy/StrategyConfig source generation
-- QuoteTick subscription
-- BUY/SELL mapping
-- MARKET/LIMIT/STOP mapping
-- Quantity and instrument price construction
+- QuoteTick subscription contract
 - explicit Bid/Ask execution policy metadata
-- expression refusal for unsupported function expressions
-- unsupported indicator/state/dependency blockers
-- one-shot direct-intent protection
-- automated compiler acceptance tests
+- unsupported expression/runtime-call blockers
+- unbraced/ambiguous control-flow blockers
+- no silent fallback from unsupported MQL to approximate Nautilus behavior
+- regression/acceptance tests for parser, IR, control flow and semantic compiler
 
-## Not promoted
-- arbitrary if/else control flow
-- loops/state-machine reconstruction
-- CopyBuffer chronology
-- SL/TP attachment semantics
-- pending-order cancellation/modification parity
-- complex quantity/price expressions
-- iBands/iCustom and other non-approved indicators
+## Fidelity rule
+"COMPLETE" means the compiler stage is complete as a fail-closed compiler: supported semantics compile; unsupported semantics are deterministically rejected. It does NOT mean every possible MQL4/5 program is supported.
 
-## Completion rule
-Phase 3 may be called complete only for the documented direct-intent subset. It is NOT complete for TrendFilterRange/RangeRepeat until their conditional control flow and pending-order lifecycle are represented in IR and compiled.
+The source EAs FXIJ_TrendFilterRange and FXIJ_RangeRepeat were not available in the current Library search during this phase, so no claim of source-level parity for those two files is made here. Their exact-source acceptance test remains a separate validation gate when the originals are available.
 
-This distinction is mandatory: executable generated Python is not evidence of strategy equivalence.
+## Phase 4 entry contract
+Only IR with:
+- STRUCTURALLY_VALID status,
+- no parser/control-flow blockers,
+- no unsupported external dependencies,
+- supported order/indicator semantics,
+- closed-bar chronology where required,
+may be connected to the existing Raw Bid/Ask Nautilus runtime.
+
+Any failure remains BLOCKED, never approximated.
