@@ -49,6 +49,7 @@ def _atr(h,l,c,p):
 
 class GeneratedConfig(StrategyConfig, frozen=True):
     instrument_id: InstrumentId
+    units_per_lot: float
 
 class GeneratedStrategy(Strategy):
     def __init__(self,config,params=None):
@@ -67,9 +68,9 @@ class GeneratedStrategy(Strategy):
     def on_order_filled(self,event):
         self.audit["fills"]+=1
         px=_f(event.last_px);units=_f(event.last_qty);ts=int(event.ts_event)
-        contract_size=float(getattr(self.instrument,"contract_size",0) or 0)
-        if contract_size<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_contract_size_missing")
-        qty=units/contract_size
+        units_per_lot=float(self.config.units_per_lot)
+        if units_per_lot<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_units_per_lot_missing")
+        qty=units/units_per_lot
         if self._closing and self._basket:
             q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
             self._basket["closed_qty"]=self._basket.get("closed_qty",0.0)+qty
@@ -81,7 +82,7 @@ class GeneratedStrategy(Strategy):
                 slippage=entry_slip+exit_slip
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
                   "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"ACTUAL_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission-slippage,
-                  "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
+                  "mae_price":self._basket["mae"],"mfe_price":self._basket["mfe"],"excursion_unit":"PRICE"})
                 self._basket=None;self._closing=False;self._expected_exit=None
             return
         if self._basket is None:self._basket={"entry_ts":ts,"entries":[],"mae":0.0,"mfe":0.0}
@@ -120,9 +121,9 @@ class GeneratedStrategy(Strategy):
             need=a*self.am*(self.growth**(n-1) if self.growth>1 else 1)
             if lowest-ask<need:return
         # MQL volume is lots; Nautilus quantity is instrument units. Fail closed unless contract size is explicit.
-        contract_size=float(getattr(self.instrument,"contract_size",0) or 0)
-        if contract_size<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_contract_size_missing")
-        qty=self.instrument.make_qty(self.lot*contract_size);self._expected_entries.append(ask)
+        units_per_lot=float(self.config.units_per_lot)
+        if units_per_lot<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_units_per_lot_missing")
+        qty=self.instrument.make_qty(self.lot*units_per_lot);self._expected_entries.append(ask)
         self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty));self.audit["orders_submitted"]+=1
     def on_quote_tick(self,t):
         self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask;self._mark_audit(bid)
