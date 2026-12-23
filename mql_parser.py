@@ -132,7 +132,7 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     r.order_management_apis=sorted({api for _,api,_,_ in _calls(text,ORDER_MGMT)})
     r.runtime_apis=sorted({api for _,api,_,_ in _calls(text,RUNTIME_APIS)})
     # Function declarations; excludes control statements through return-type requirement.
-    fp=re.compile(r'(?<![A-Za-z0-9_])(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\\w*)\\s+([A-Za-z_]\\w*)\\s*\\(([^;{}]*)\\)\\s*\\{')
+    fp=re.compile(r'(?<![A-Za-z0-9_])(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
     for m in fp.finditer(text):
         params=m.group(3).strip()
         modes=[]
