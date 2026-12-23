@@ -35,6 +35,9 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
     if ir.dependencies.external: b += ["external:"+x for x in ir.dependencies.external]
     if not ir.orders: b.append("no_order_intent")
     for o in ir.orders:
+        # Guards/loops preserved in IR but not yet emitted by the generic generator.
+        # Block them rather than silently converting a conditional order into an unconditional one.
+        if o.guards: b.append("guard_codegen_pending:"+o.id)
         if o.loop: b.append("loop_codegen_pending:"+o.id)
         for g in o.guards:
             # Guards are now preserved. Phase-3 promotion requires a compilable expression subset.
