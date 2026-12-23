@@ -100,5 +100,10 @@ def _walk(block,event,guards=(),loop=None,out=None):
 
 def extract_control_flow(raw):
     text=strip_comments(raw);out=ControlFlow()
-    for name,body in _functions(text):_walk(body,name,out=out)
+    for name,body in _functions(text):
+        before=len(out.actions)
+        _walk(body,name,out=out)
+        new_actions=out.actions[before:]
+        if any(x.kind=="order" for x in new_actions) and re.search(r'\breturn\s*;',body):
+            out.blockers.append("path_sensitive_early_return:"+name)
     return out
