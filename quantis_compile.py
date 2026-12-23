@@ -8,7 +8,7 @@ from gold_dip_harvest_lowering import CANONICAL_SOURCE_SHA256
 
 def sha_bytes(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def main():
- ap=argparse.ArgumentParser();ap.add_argument("source");ap.add_argument("--out",required=True);ap.add_argument("--symbol",default="XAUUSD");ap.add_argument("--timeframe",default="M5");ap.add_argument("--units-per-lot",type=float,required=True);a=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument("source");ap.add_argument("--out",required=True);ap.add_argument("--symbol");ap.add_argument("--timeframe");ap.add_argument("--units-per-lot",type=float);a=ap.parse_args()
  src=Path(a.source);raw=src.read_bytes();source_sha=hashlib.sha256(raw).hexdigest()
  ir=analyze_source(str(src));compiled=build_nautilus_strategy(ir)
  if compiled["profile"]=="GOLD_DIP_HARVEST_V1" and source_sha!=CANONICAL_SOURCE_SHA256:
