@@ -1,39 +1,41 @@
-# QUANTIS-style Backtest Environment
+# QUANTIS Backtest Environment — Event Driven
 
-NQ + GC simultaneous backtesting environment matching the structure of the QUANTIS dashboards:
+This repository is no longer a trade-result-only evaluator. The engine accepts market data and strategy logic and performs the full path:
 
-- Explicit cost model (spread + commission + slippage)
-- Fixed $ risk per trade
-- Full metrics: Net P&L, Win Rate, Profit Factor, Max DD, Sharpe, Sortino, Kelly, Green Months
-- Monte Carlo annual distribution
-- Cloud / GitHub Codespaces / Colab ready
-- No MT5 / Windows required
+**Market data -> strategy decision -> order -> simulated fill -> position management -> exit -> P&L -> metrics**
 
-## Quick Start
+## Current core
 
-```bash
-pip install -r requirements.txt
-python quantis_bt.py
-```
+- OHLC CSV input
+- Strategy `on_bar()` API
+- Market / limit / stop orders
+- Long and short positions
+- Multiple simultaneous positions / hedge-capable bookkeeping
+- SL / TP processing
+- Explicit spread, commission and slippage
+- Equity curve, Net P&L, Win Rate, Profit Factor and Max DD
+- Conservative OHLC ambiguity rule: if SL and TP are both touched inside one bar, SL is assumed first
 
-## How to use with your strategy
+## Minimal example
 
 ```python
-from quantis_bt import QuantisBT, Config
+from quantis_bt import *
 
-bt = QuantisBT(Config(risk_per_trade=300))
+class MyStrategy(Strategy):
+    def on_bar(self, bt, bar):
+        # strategy decides from market data; no precomputed trades are required
+        pass
 
-# Your logic generates trades:
-# bt.add_trade(symbol, entry_time, exit_time, direction, entry_price, exit_price, stop_distance)
-
-bt.print_report()
+data = load_ohlc_csv("data.csv")
+bt = QuantisBT(Config(initial_balance=10000))
+result = bt.run(data, MyStrategy())
+print(result)
 ```
 
-## Next Steps
+## Target architecture
 
-1. Connect real NQ / GC data (continuous contract preferred)
-2. Replace the example with your entry/exit rules
-3. Tune cost model to match your broker
-4. Run walk-forward or out-of-sample periods
+`DataFeed -> Strategy -> BrokerSimulator -> Portfolio/Risk -> Metrics`
 
-This environment is the "container". Your strategy logic is the content you drop in.
+Next precision layer: raw Bid/Ask tick input, deterministic intrabar event ordering, partial fills, margin/leverage, swap, MAE/MFE, CVaR, WFA/OOS and Monte Carlo.
+
+The goal is source-market-data-in / evaluated-report-out backtesting, not `add_trade()` result ingestion.
