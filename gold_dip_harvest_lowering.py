@@ -77,7 +77,7 @@ class GeneratedStrategy(Strategy):
                 exit_slip=max(0.0,(self._expected_exit if self._expected_exit is not None else exit_px)-exit_px)*q*100.0
                 slippage=entry_slip+exit_slip
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
-                  "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"ACTUAL_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission,
+                  "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"ACTUAL_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission-slippage,
                   "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
                 self._basket=None;self._closing=False;self._expected_exit=None
             return
