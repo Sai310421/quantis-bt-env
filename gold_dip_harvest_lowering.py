@@ -84,7 +84,7 @@ class GeneratedStrategy(Strategy):
         if ps and self._basket:
             q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
             gross=(self.last_bid-avg)*q*100.0;commission=q*2*12.0
-            self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":None,"entry":avg,"exit":self.last_bid,"qty":q,
+            self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":int(self.clock.timestamp_ns()),"entry":avg,"exit":self.last_bid,"qty":q,
               "gross_pnl":gross,"commission":commission,"slippage":0.0,"swap":0.0,"pnl":gross-commission,
               "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
             self._basket=None
