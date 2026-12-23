@@ -8,5 +8,5 @@ def test_basic_mql_detection(tmp_path):
     assert ir.source_type=="mql5"
     assert "XAUUSD" in [x.upper() for x in ir.symbols]
     assert "M1" in [x.upper() for x in ir.timeframes]
-    assert "iATR" in ir.indicators
-    assert "BuyLimit" in ir.order_apis
+    assert any(x.kind=="iATR" for x in ir.indicators)
+    assert any(x.api=="BuyLimit" for x in ir.orders)
