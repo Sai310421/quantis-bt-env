@@ -129,3 +129,12 @@ void OnTick() {
     ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_status=="BLOCKED"
     assert "path_sensitive_early_return:OnTick" in ir.blockers
+
+def test_same_line_multiple_functions_are_preserved():
+    src='int Survey(){return PositionsTotal();} void OnTick(){ if(Survey()==0){trade.Buy(1);} }'
+    p=parse_mql_text(src)
+    assert {x.name for x in p.functions}=={"Survey","OnTick"}
+    assert "OnTick" in p.events
+    ir=build_strategy_ir(p,src)
+    assert {x.name for x in ir.lifecycle.functions}=={"Survey","OnTick"}
+    assert ("OnTick","Survey") in {(x["caller"],x["callee"]) for x in ir.state.helper_call_graph}
