@@ -1,34 +1,42 @@
-name: QUANTIS Source-to-Nautilus Gate
+name: QUANTIS Source Bundle
 on:
   workflow_dispatch:
     inputs:
       source_path:
-        description: 'Strategy source path committed in this repository'
+        description: 'MQL source path committed in this repository'
+        required: true
+        type: string
+      symbol:
+        default: XAUUSD
+        required: true
+        type: string
+      timeframe:
+        default: M1
         required: true
         type: string
 permissions:
   contents: read
 jobs:
-  source-gate:
+  build-bundle:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: python -m pip install -r requirements.txt
-      - name: Analyze source and build IR gate
-        run: python source_pipeline.py "${{ inputs.source_path }}" > source_pipeline_result.json
-      - name: Enforce no-fake-BT gate
+      - name: Build fidelity-gated runtime bundle
         run: |
           python - <<'PY'
-          import json
-          r=json.load(open('source_pipeline_result.json'))
-          print(json.dumps(r,indent=2))
-          if r.get('status') != 'ANALYZED_NOT_BACKTESTED':
-              raise SystemExit('Unexpected pipeline state')
+          import os
+          from source_pipeline import analyze_source
+          from nautilus_adapter import build_nautilus_strategy
+          from runtime_bridge import write_bundle
+          src="${{ inputs.source_path }}"
+          ir=analyze_source(src)
+          compiled=build_nautilus_strategy(ir)
+          write_bundle(ir,compiled["source"],"quantis_bundle","${{ inputs.symbol }}","${{ inputs.timeframe }}")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: quantis-source-analysis-${{ github.run_id }}
-          path: source_pipeline_result.json
+          name: quantis-bundle-${{ github.run_id }}
+          path: quantis_bundle/
           retention-days: 90
