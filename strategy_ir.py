@@ -48,4 +48,7 @@ class StrategyIR:
     conversion_status:str="UNVERIFIED"
     conversion_fidelity:float=0.0
     blockers:list[str]=field(default_factory=list)
+    # Canonical source is retained so Phase 3 can compile helper functions/state semantics;
+    # structural call lists alone are insufficient for semantic equivalence.
+    raw_source:str|None=None
     def dict(self): return asdict(self)
