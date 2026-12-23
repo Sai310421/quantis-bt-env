@@ -57,6 +57,8 @@ def _walk(block,event,guards=(),loop=None,out=None):
                 elif c==")":d-=1
                 p+=1
             cond=block[m.end():p-1].strip()
+            # Calls in the condition execute before branch selection.
+            _walk(cond+";",event,guards,loop,out)
             j=p
             while j<len(block) and block[j].isspace():j+=1
             if j>=len(block) or block[j]!="{":
