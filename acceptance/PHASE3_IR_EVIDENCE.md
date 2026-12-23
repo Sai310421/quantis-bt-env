@@ -1,6 +1,6 @@
 # Phase 3 — Strategy IR semantic-preservation evidence
 
-Status: IN_PROGRESS (code implemented; repository pytest execution evidence still required)
+Status: BLOCKED_EXECUTION_EVIDENCE (implementation repaired; GitHub Actions workflow is active but connector-created pushes do not create runs)
 
 ## Repository changes
 - Strategy IR schema: 0.4.
@@ -41,3 +41,23 @@ These provide structurally different regression classes from GoldDipHarvest.
 
 ## Completion gate
 Phase 3 is EVIDENCE_COMPLETE only after the exact committed strategy_ir.py / ir_builder.py / control_flow.py / mql_parser.py pass repository tests and GoldDipHarvest semantic assertions. A workflow file or unexecuted test is not evidence.
+
+
+## 2026-12-23 repair loop
+- Re-fetched committed files and found literal backslash-n syntax corruption in strategy_ir.py and ir_builder.py.
+- Repaired strategy_ir.py and rewrote ir_builder.py with correct Python/regex escaping.
+- Added exact helper bodies + declared-helper call graph to IR v0.4.
+- Improved control_flow.py: deterministic unbraced single statements are preserved with guard/loop ancestry; unresolved unterminated statements remain fail-closed.
+- Updated tests to distinguish supported unbraced statements from unresolved ones.
+- Added active workflow .github/workflows/phase3-ir-acceptance.yml with py_compile + pytest.
+- Trigger commit c6ddb6f62f497a7ce93a97629c8f84352564dff7 produced zero push workflow runs. Workflow state was independently confirmed active.
+- Local/container git clone attempts cannot resolve github.com in the execution sandbox, so they cannot substitute for repository CI evidence.
+
+Latest repair commits:
+- strategy_ir syntax/semantic fields: 281c83cb9df7840e34796166d0cfb479926e18bb
+- ir_builder clean rewrite: 779541d631598c394adc10914070369c609a504e
+- control-flow unbraced preservation: 70f08bf86c2aaee8193886d6c0bba3dbebae481b
+- tests aligned: 4865788b350f0e9c309ed58fcdf65bd1c1c191cd
+- Phase3 CI workflow: 1e8a1cc38a3fa0c198cbbc7345a46e5437353b65
+
+Completion remains fail-closed: do not mark EVIDENCE_COMPLETE until the active workflow has an actual successful run and the GoldDipHarvest exact-source semantic assertions are executed without publishing that proprietary source into the public repository.
