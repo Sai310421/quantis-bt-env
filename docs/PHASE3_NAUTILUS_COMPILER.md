@@ -1,6 +1,6 @@
 # Phase 3 — IR → Nautilus semantic compiler
 
-Status: **COMPLETE for the declared fidelity-approved MQL subset**.
+Status: **REOPENED — generic compiler is fail-closed; state-machine/guard/loop codegen remains incomplete.**
 
 Phase 3 now includes a conservative control-flow layer. The compiler never promotes an MQL construct whose execution semantics are not represented.
 
@@ -35,3 +35,7 @@ Only IR with:
 may be connected to the existing Raw Bid/Ask Nautilus runtime.
 
 Any failure remains BLOCKED, never approximated.
+
+
+## 2026-12-23 re-audit
+The previous COMPLETE label was too broad. Simple guards were preserved in IR but not emitted by the generic generator. This is now fail-closed via guard_codegen_pending. The user-supplied G75 research EA also requires state-machine semantics, parent-position aggregation, loops and position lifecycle translation. Phase 3 generic completion is therefore not claimed until those constructs are semantics-preserving.
