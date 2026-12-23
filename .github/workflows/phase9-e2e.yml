@@ -22,6 +22,15 @@ jobs:
         run: |
           python -m py_compile semantic_compiler.py gold_dip_harvest_lowering.py registered_data.py cost_model.py quantis_e2e.py
           python -m pytest -q tests/test_ir_builder.py tests/test_pine_migration.py tests/test_semantic_compiler.py tests/test_gold_dip_harvest_lowering.py tests/test_runtime_bridge.py tests/test_quantis_e2e.py
+          python - <<'PY'
+          from mql_parser import parse_mql_text
+          from ir_builder import build_strategy_ir
+          from semantic_compiler import validate_semantics
+          src='int Survey(){return PositionsTotal();} void OnTick(){ if(Survey()==0){trade.Buy(1);} }'
+          x=build_strategy_ir(parse_mql_text(src),src);x.blockers=[];x.conversion_status='STRUCTURALLY_VALID';x.symbols=['_Symbol'];x.timeframes=['_Period']
+          r=validate_semantics(x);assert 'helper_call_lowering_pending' in r.blockers,r.blockers
+          print({'helper_guard':'PASS','blockers':r.blockers})
+          PY
       - name: Validate registered data and fail-closed costs
         run: |
           python - <<'PY'
