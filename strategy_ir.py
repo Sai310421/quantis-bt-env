@@ -24,6 +24,7 @@ class LifecycleIR:
 class StateIR:
     position_apis:list[str]=field(default_factory=list)
     order_management_apis:list[str]=field(default_factory=list)
+    runtime_apis:list[str]=field(default_factory=list)
     actions:list[dict[str,Any]]=field(default_factory=list)
     copy_buffers:list[dict[str,Any]]=field(default_factory=list)
 @dataclass
