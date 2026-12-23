@@ -20,6 +20,8 @@ def test_gdh_shape_contract():
     assert "_rsi(c[:-1]" in code and "_atr(h[:-1]" in code
     assert "self.cache.positions_open(strategy_id=self.id)" in code
     assert "OrderSide.BUY" in code and "self.close_position" in code
+    assert "def on_order_filled" in code and "trade_audit" in code
+    assert 'commission=q*2*12.0' in code and '"mae":self._basket["mae"]' in code and '"mfe":self._basket["mfe"]' in code
 
 def test_adapter_selects_gdh_profile():
     out=build_nautilus_strategy(sample())
