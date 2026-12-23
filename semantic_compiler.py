@@ -1,13 +1,12 @@
-"""Phase 3 semantic compiler gate and Nautilus code generator.
-Conservative by design: it generates executable Nautilus code only for the fidelity-approved
-IR subset. Unsupported semantics raise CompileError instead of being approximated.
+"""QUANTIS Phase 4 semantic compiler.
+Only semantics proven equivalent are promoted. Stateful/path-sensitive MQL remains blocked
+until a dedicated lowering exists; it is never approximated as a one-shot unconditional order.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass,field
 from strategy_ir import StrategyIR
 import re
 
 class CompileError(RuntimeError): pass
-
 @dataclass
 class CompileReport:
     ready:bool
@@ -15,99 +14,85 @@ class CompileReport:
     supported:list[str]=field(default_factory=list)
     chronology:str="QUOTE_TICK_CAUSAL"
     bid_ask_policy:str="BUY@ASK SELL@BID; exits liquidate on opposite side"
+    compiler_profile:str="DIRECT_INTENT_V1"
 
 SUPPORTED_IND={"iMA","iATR","iRSI"}
 SUPPORTED_ORD={"MARKET","LIMIT","STOP"}
-UNSUPPORTED_STATE={"PositionModify","OrderModify"}
-SUPPORTED_RUNTIME={"MathMin","MathMax","MathPow","NormalizeDouble","iTime","SymbolInfoDouble","SymbolInfoInteger","AccountInfoDouble","PositionGetTicket","SetExpertMagicNumber"}
+SAFE_RUNTIME={"MathMin","MathMax","MathPow","MathAbs","MathFloor","MathCeil","NormalizeDouble"}
+STATEFUL_RUNTIME={"iTime","SymbolInfoDouble","SymbolInfoInteger","AccountInfoDouble","PositionGetTicket",
+                  "SetExpertMagicNumber","CopyBuffer","CopyRates","CopyTime","CopyOpen","CopyHigh","CopyLow","CopyClose"}
+STATE_APIS={"PositionsTotal","PositionSelect","PositionSelectByTicket","PositionGetDouble","PositionGetInteger",
+            "PositionGetString","PositionClose","PositionModify","OrdersTotal","OrderSelect","OrderGetDouble",
+            "OrderGetInteger","OrderGetString","OrderDelete","OrderModify"}
 
 def validate_semantics(ir:StrategyIR)->CompileReport:
-    b=[]; s=[]
-    if ir.conversion_status!="STRUCTURALLY_VALID": b+=ir.blockers or ["ir_not_structurally_valid"]
+    b=[];s=[]
+    if ir.source_type=="pine":
+        b.append("pine_series_lowering_pending")
+    if ir.conversion_status!="STRUCTURALLY_VALID":
+        b += ir.blockers or ["ir_not_structurally_valid"]
     for x in ir.indicators:
-        if x.kind not in SUPPORTED_IND: b.append("indicator:"+x.kind)
-        else: s.append("indicator:"+x.kind)
+        (s if x.kind in SUPPORTED_IND else b).append(("indicator:" if x.kind in SUPPORTED_IND else "indicator:")+x.kind)
     for x in ir.orders:
         if x.order_type not in SUPPORTED_ORD: b.append("order_type:"+x.order_type)
-        else: s.append("order:"+x.order_type)
-    for x in ir.state.position_apis+ir.state.order_management_apis:
-        if x in UNSUPPORTED_STATE: b.append("state_api:"+x)
+        else:s.append("order:"+x.order_type)
+        if x.guards:b.append("guard_lowering_pending:"+x.id)
+        if x.loop:b.append("loop_lowering_pending:"+x.id)
+        if x.event not in (None,"OnTick"):b.append("event_lowering_pending:"+str(x.event))
+    if ir.dependencies.external:b += ["external:"+x for x in ir.dependencies.external]
+    # A direct-intent compiler cannot execute helper calls, position scans, CopyBuffer or mutable
+    # state without changing strategy meaning.
+    if ir.state.helper_call_graph:b.append("helper_call_lowering_pending")
+    if ir.state.position_apis or ir.state.order_management_apis:b.append("stateful_api_lowering_pending")
     for x in ir.state.runtime_apis:
-        if x not in SUPPORTED_RUNTIME: b.append("runtime_api:"+x)
-        else: s.append("runtime:"+x)
-    # Phase 3 cannot preserve arbitrary MQL control flow yet. Require no unknown external deps.
-    if ir.dependencies.external: b += ["external:"+x for x in ir.dependencies.external]
-    if not ir.orders: b.append("no_order_intent")
-    for o in ir.orders:
-        # Guards/loops preserved in IR but not yet emitted by the generic generator.
-        # Block them rather than silently converting a conditional order into an unconditional one.
-        if o.guards: b.append("guard_codegen_pending:"+o.id)
-        if o.loop: b.append("loop_codegen_pending:"+o.id)
-        for g in o.guards:
-            # Guards are now preserved. Phase-3 promotion requires a compilable expression subset.
-            if re.search(r'\b(?:CopyBuffer|CopyRates|OrderCalc|SymbolInfo|AccountInfo|Math[A-Z]|i[A-Z])\s*\(',g):
-                b.append("guard_runtime_call:"+o.id)
-    for a in ir.state.actions:
-        if a.get("api") in ("OrderDelete","PositionClose"):
-            b.append("state_action_codegen_pending:"+a.get("api"))
-    for cb in ir.state.copy_buffers:
-        if not cb.get("closed_bar"): b.append("copybuffer_live_bar")
+        if x in SAFE_RUNTIME:s.append("runtime:"+x)
+        elif x in STATEFUL_RUNTIME:b.append("runtime_lowering_pending:"+x)
+        else:b.append("runtime_api:"+x)
+    if ir.state.copy_buffers:b.append("copybuffer_lowering_pending")
+    if ir.state.actions:b.append("state_action_lowering_pending")
+    if any(str(x).startswith("path_sensitive_early_return:") for x in ir.blockers):
+        b.append("path_sensitive_lowering_pending")
+    if not ir.orders:b.append("no_order_intent")
     return CompileReport(not b,sorted(set(b)),sorted(set(s)))
 
 def _py_literal(expr):
     e=(expr or "").strip()
-    if re.fullmatch(r'[-+]?\d+(?:\.\d+)?',e): return e
-    if e in ("true","false"): return e.title()
-    # Config parameter identifiers are resolved at runtime.
-    if re.fullmatch(r'[A-Za-z_]\w*',e): return f"self.params.get({e!r})"
+    if re.fullmatch(r'[-+]?\d+(?:\.\d+)?',e):return e
+    if e in ("true","false"):return e.title()
+    if re.fullmatch(r'[A-Za-z_]\w*',e):return f"self.params.get({e!r})"
     raise CompileError("expression_not_compiled:"+e)
 
 def generate_nautilus_source(ir:StrategyIR,class_name="GeneratedStrategy")->str:
     rep=validate_semantics(ir)
-    if not rep.ready: raise CompileError(";".join(rep.blockers))
-    # This generator deliberately handles direct order intents only. Conditional MQL flow
-    # must be represented in IR before generation; otherwise promotion is refused upstream.
-    order_lines=[]
+    if not rep.ready:raise CompileError(";".join(rep.blockers))
+    lines=[]
     for o in ir.orders:
-        if len(o.args)<1: raise CompileError("order_args_missing:"+o.id)
-        qty=_py_literal(o.args[0])
-        side="OrderSide.BUY" if o.side=="BUY" else "OrderSide.SELL"
+        if len(o.args)<1:raise CompileError("order_args_missing:"+o.id)
+        qty=_py_literal(o.args[0]); side="OrderSide.BUY" if o.side=="BUY" else "OrderSide.SELL"
         if o.order_type=="MARKET":
-            order_lines.append(f"self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id, order_side={side}, quantity=Quantity.from_str(str({qty}))))")
-        elif o.order_type in ("LIMIT","STOP"):
-            if len(o.args)<2: raise CompileError("price_arg_missing:"+o.id)
-            price=_py_literal(o.args[1])
-            meth="limit" if o.order_type=="LIMIT" else "stop_market"
-            order_lines.append(f"self.submit_order(self.order_factory.{meth}(instrument_id=self.config.instrument_id, order_side={side}, quantity=Quantity.from_str(str({qty})), price=self.instrument.make_price({price})))")
-    body="\n        ".join(order_lines) or "pass"
-    return f'''# Generated by QUANTIS Phase 3. Do not edit; regenerate from Strategy IR.
+            lines.append(f"self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id, order_side={side}, quantity=Quantity.from_str(str({qty}))))")
+        else:
+            if len(o.args)<2:raise CompileError("price_arg_missing:"+o.id)
+            price=_py_literal(o.args[1]); meth="limit" if o.order_type=="LIMIT" else "stop_market"
+            lines.append(f"self.submit_order(self.order_factory.{meth}(instrument_id=self.config.instrument_id, order_side={side}, quantity=Quantity.from_str(str({qty})), price=self.instrument.make_price({price})))")
+    body="\n        ".join(lines)
+    return f'''# Generated by QUANTIS Phase 4 DIRECT_INTENT_V1. Do not edit.
 from nautilus_trader.trading.strategy import Strategy
 from nautilus_trader.trading.config import StrategyConfig
 from nautilus_trader.model.identifiers import InstrumentId
 from nautilus_trader.model.enums import OrderSide
 from nautilus_trader.model.objects import Quantity
-
 class GeneratedConfig(StrategyConfig, frozen=True):
     instrument_id: InstrumentId
-
 class {class_name}(Strategy):
-    def __init__(self, config, params=None):
-        super().__init__(config)
-        self.params = params or {{}}
-        self.instrument = None
-        self._fired = False
-
+    def __init__(self,config,params=None):
+        super().__init__(config); self.params=params or {{}}; self.instrument=None; self._fired=False
     def on_start(self):
-        self.instrument = self.cache.instrument(self.config.instrument_id)
-        if self.instrument is None:
-            raise RuntimeError("instrument_not_found")
+        self.instrument=self.cache.instrument(self.config.instrument_id)
+        if self.instrument is None: raise RuntimeError("instrument_not_found")
         self.subscribe_quote_ticks(self.config.instrument_id)
-
-    def on_quote_tick(self, tick):
-        # Direct-intent subset executes once. Conditional strategies are blocked until
-        # their control-flow IR is compiled; this prevents repeated fake entries.
-        if self._fired:
-            return
-        self._fired = True
+    def on_quote_tick(self,tick):
+        if self._fired:return
+        self._fired=True
         {body}
 '''
