@@ -25,7 +25,12 @@ def test_wrong_literal_symbol_blocks():
 
 def test_gdh_requires_explicit_units_per_lot():
     from gold_dip_harvest_lowering import generate_gold_dip_harvest_source
-    src='''int Survey(double &lowest,double &profit){ for(int i=0;i<PositionsTotal();i++){ PositionGetTicket(i); } return 0; }
+    src='''input double Inp_Lots=0.01; input long Inp_Magic=20268831; input int Inp_RsiPeriod=5; input double Inp_RsiBuyLevel=24.0;
+input int Inp_AtrPeriod=108; input double Inp_AtrMulti=2.5; input int Inp_MaxPos=200; input double Inp_SpacingGrowth=1.15;
+input double Inp_FirstLotMult=1.0; input int Inp_TrendMaBars=288; input bool Inp_CloseOnTotalPositive=true;
+input double Inp_MaxLossMoney=0.0; input double Inp_MaxLossPct=0.0; input double Inp_Capital=0.0;
+input double Inp_MinMarginLevel=200.0; input double Inp_MaxSpreadPips=50.0;
+int Survey(double &lowest,double &profit){ for(int i=0;i<PositionsTotal();i++){ PositionGetTicket(i); } return 0; }
 void CloseAll(){ for(int i=0;i<PositionsTotal();i++){ if(PositionSelectByTicket(PositionGetTicket(i))) PositionClose(i); } }
 void OnTick(){ double a[2]; CopyBuffer(h1,0,1,2,a); CopyBuffer(h2,0,1,2,a); CopyBuffer(h3,0,1,2,a); SymbolInfoDouble(_Symbol,SYMBOL_ASK); AccountInfoDouble(ACCOUNT_EQUITY); iTime(_Symbol,_Period,0); double l=0,p=0; Survey(l,p); if(p>0) CloseAll(); trade.Buy(0.01,_Symbol); }'''
     ir=build_strategy_ir(parse_mql_text(src),src);ir.blockers.append("path_sensitive_early_return:OnTick")
