@@ -30,13 +30,20 @@ def metrics(trades,equity,initial=1000.0,total_cost=0.0):
       "mae":float(t.mae.mean()) if "mae" in t else None,"mfe":float(t.mfe.mean()) if "mfe" in t else None,"expectancy":float(p.mean()),
       "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
 
-def wfa(trades,folds=4):
+def wfa(trades,folds=4,selection_provenance=None):
+    # A split without train-side parameter selection is not WFA. Fail closed rather than mislabel it.
+    if not selection_provenance:
+        return {"status":"BLOCKED","reason":"parameter_selection_provenance_missing","folds":[]}
     n=len(trades);step=n//folds
     if n<folds*2:return {"status":"INSUFFICIENT","folds":[]}
-    return {"status":"COMPLETE","folds":[{"train_n":i*step,"validation_n":len(trades[i*step:min((i+1)*step,n)]),"validation_net":sum(x["pnl"] for x in trades[i*step:min((i+1)*step,n)])} for i in range(1,folds)]}
+    return {"status":"COMPLETE","selection_provenance":selection_provenance,
+      "folds":[{"train_n":i*step,"validation_n":len(trades[i*step:min((i+1)*step,n)]),
+      "validation_net":sum(x["pnl"] for x in trades[i*step:min((i+1)*step,n)])} for i in range(1,folds)]}
 
-def oos(trades,f=.2):
-    cut=max(1,int(len(trades)*(1-f)));x=trades[cut:];return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"n":len(x),"net":sum(z["pnl"] for z in x)}
+def oos(trades,f=.2,locked_before_selection=False):
+    cut=max(1,int(len(trades)*(1-f)));x=trades[cut:]
+    if not locked_before_selection:return {"status":"BLOCKED","reason":"oos_not_proven_locked_before_selection","untouched_fraction":f,"n":len(x)}
+    return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"locked_before_selection":True,"n":len(x),"net":sum(z["pnl"] for z in x)}
 
 def mc(trades,runs=1000,seed=310421):
     p=np.array([x["pnl"] for x in trades],float)
@@ -56,6 +63,6 @@ def dashboard(run,path):
     a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
 def finalize(run,out_dir):
-    out=Path(out_dir);out.mkdir(parents=True,exist_ok=True);run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"]);run["oos"]=oos(run["trades"]);run["monte_carlo"]=mc(run["trades"])
+    out=Path(out_dir);out.mkdir(parents=True,exist_ok=True);run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],locked_before_selection=run.get("oos_locked_before_selection",False));run["monte_carlo"]=mc(run["trades"])
     bad=any(run[x]["status"]!="COMPLETE" for x in ("wfa","oos","monte_carlo"));run["evaluation"]={"decision":"HOLD" if bad else "PASS","reasons":["validation_incomplete"] if bad else []}
     dashboard(run,out/"dashboard.png");(out/"evaluation.json").write_text(json.dumps(run,indent=2,default=str),encoding="utf-8");return run
