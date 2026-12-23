@@ -69,3 +69,25 @@ def test_ir_fail_closed_when_copybuffer_control_flow_cannot_be_preserved():
     ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_status=="BLOCKED"
     assert "copybuffer_control_flow_unresolved" in ir.blockers or any("unbraced_control_flow" in x for x in ir.blockers)
+
+
+def test_ir_preserves_helper_call_graph_and_exact_bodies():
+    src=r"""
+double g=0;
+int Survey(double &lowest,double &profit){ lowest=1; profit=2; return 1; }
+void CloseAll(){ g=0; }
+void OnTick(){
+  double low=0,p=0;
+  int n=Survey(low,p);
+  if(n>0) { CloseAll(); }
+}
+"""
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    edges={(x["caller"],x["callee"]) for x in ir.state.helper_call_graph}
+    assert ("OnTick","Survey") in edges
+    assert ("OnTick","CloseAll") in edges
+    survey=next(x for x in ir.lifecycle.functions if x.name=="Survey")
+    assert survey.param_modes==["ref","ref"]
+    assert "lowest=1" in survey.body and "profit=2" in survey.body
+    ontick=next(x for x in ir.lifecycle.functions if x.name=="OnTick")
+    assert "Survey(low,p)" in ontick.body
