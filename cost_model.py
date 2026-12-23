@@ -5,7 +5,7 @@ from dataclasses import dataclass,asdict
 @dataclass(frozen=True)
 class CostModel:
     commission_per_lot_side:float=12.0
-    slippage_mode:str="RAW_FILL_MINUS_TOUCH"
+    slippage_mode:str="SIMULATED_FILL_MINUS_TRIGGER_TOUCH"
     swap_mode:str="ACTUAL_HOLDING_TIME"
     spread_source:str="RAW_BIDASK_NATIVE"
     rebates_in_performance:bool=False
