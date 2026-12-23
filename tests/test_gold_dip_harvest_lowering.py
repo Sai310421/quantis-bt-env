@@ -37,3 +37,9 @@ def test_adapter_selects_gdh_profile():
     assert out["status"]=="COMPILED"
     assert out["profile"]=="GOLD_DIP_HARVEST_V1"
     assert out["chronology"]=="QUOTE_TICK_CAUSAL_M5"
+
+
+def test_generated_gdh_source_is_python_syntax_valid():
+    ir=_ir()
+    generated=generate_gold_dip_harvest_source(ir)
+    compile(generated,"generated_strategy.py","exec")
