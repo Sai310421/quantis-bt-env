@@ -1,0 +1,33 @@
+name: QUANTIS Phase 9 E2E Acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install numpy pandas matplotlib pytest
+      - name: Static and regression gates
+        run: |
+          python -m py_compile semantic_compiler.py gold_dip_harvest_lowering.py registered_data.py cost_model.py quantis_e2e.py
+          python -m pytest -q tests/test_ir_builder.py tests/test_pine_migration.py tests/test_semantic_compiler.py tests/test_gold_dip_harvest_lowering.py tests/test_runtime_bridge.py tests/test_quantis_e2e.py
+      - name: Validate registered data and fail-closed costs
+        run: |
+          python - <<'PY'
+          from registered_data import resolve_registered
+          from cost_model import CostModel,validate_cost_model
+          d=resolve_registered('XAUUSD','M5');assert d['kind']=='RAW_BIDASK' and d['ohlc_fallback'] is False
+          c=validate_cost_model(CostModel());assert not c['ready'] and len(c['missing'])==5
+          print({'data':d,'cost_gate':c})
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quantis-phase9-static-${{ github.run_id }}
+          path: acceptance
+          retention-days: 90
