@@ -8,7 +8,7 @@ def test_metrics_contract():
 def test_validation_contract():
  t,e=sample();assert wfa(t)['status']=='BLOCKED';assert oos(t)['status']=='BLOCKED';assert wfa(t,selection_provenance={'method':'grid'})['status']=='COMPLETE';assert oos(t,locked_before_selection=True)['status']=='COMPLETE';assert mc(t,20)['status']=='COMPLETE'
 def test_dashboard_and_json(tmp_path):
- t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid'},'oos_locked_before_selection':True};finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists()
+ t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid'},'oos_locked_before_selection':True};x=finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists();assert x['run_id']==x['dashboard']['run_id'];assert len(x['dashboard']['sha256'])==64
 
 def test_exness_cost_profile_ready():
     from cost_model import CostModel,validate_cost_model,trade_cost
