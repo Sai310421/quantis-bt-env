@@ -44,7 +44,10 @@
     "mfe_price",
     "expectancy",
     "cvar",
-    "holding_time_sec"
+    "holding_time_sec",
+    "daily_return",
+    "weekly_return",
+    "monthly_return"
   ],
   "required_costs": [
     "spread",
@@ -96,5 +99,10 @@
     "helper_stateful",
     "position_management",
     "grid_basket_multi_position"
-  ]
+  ],
+  "phase_gate_contract": "docs/PHASE_GATE_CONTRACT.md",
+  "final_pass": {
+    "zero_new_defects_required": true,
+    "rerun_from_earliest_affected_phase": true
+  }
 }
