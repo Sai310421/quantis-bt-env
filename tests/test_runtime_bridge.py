@@ -23,7 +23,7 @@ def test_wrong_literal_symbol_blocks():
     with pytest.raises(RuntimeContractError):build_runtime_contract(ir,src,"XAUUSD","M1")
 
 
-def test_gdh_requires_explicit_units_per_lot():
+def test_gdh_auto_resolves_units_per_lot_from_registry():
     from gold_dip_harvest_lowering import generate_gold_dip_harvest_source
     src='''input double Inp_Lots=0.01; input long Inp_Magic=20268831; input int Inp_RsiPeriod=5; input double Inp_RsiBuyLevel=24.0;
 input int Inp_AtrPeriod=108; input double Inp_AtrMulti=2.5; input int Inp_MaxPos=200; input double Inp_SpacingGrowth=1.15;
@@ -35,7 +35,19 @@ void CloseAll(){ for(int i=0;i<PositionsTotal();i++){ if(PositionSelectByTicket(
 void OnTick(){ double a[2]; CopyBuffer(h1,0,1,2,a); CopyBuffer(h2,0,1,2,a); CopyBuffer(h3,0,1,2,a); SymbolInfoDouble(_Symbol,SYMBOL_ASK); AccountInfoDouble(ACCOUNT_EQUITY); iTime(_Symbol,_Period,0); double l=0,p=0; Survey(l,p); if(p>0) CloseAll(); trade.Buy(0.01,_Symbol); }'''
     ir=build_strategy_ir(parse_mql_text(src),src);ir.blockers.append("path_sensitive_early_return:OnTick")
     generated=generate_gold_dip_harvest_source(ir)
-    with pytest.raises(RuntimeContractError,match="units_per_lot_required"):
-        build_runtime_contract(ir,generated,"XAUUSD","M5")
-    x=build_runtime_contract(ir,generated,"XAUUSD","M5",units_per_lot=100.0)
+    x=build_runtime_contract(ir,generated)
     assert x["units_per_lot"]==100.0 and x["compiler_profile"]=="GOLD_DIP_HARVEST_V1"
+    assert x["symbol"]=="XAUUSD" and x["timeframe"]=="M5"
+    assert x["resolution"]["units_per_lot"]=="registry"
+
+def test_unknown_literal_symbol_never_falls_back_to_xauusd():
+    ir=approved_ir();ir.symbols=["USDJPY"];src=generate_nautilus_source(ir)
+    with pytest.raises((RuntimeContractError,FileNotFoundError),match="registered_symbol_missing"):
+        build_runtime_contract(ir,src)
+
+def test_generic_source_only_contract_uses_registered_market_without_user_metadata():
+    ir=approved_ir();src=generate_nautilus_source(ir)
+    c=build_runtime_contract(ir,src)
+    assert c["symbol"]=="XAUUSD" and c["timeframe"]=="M1"
+    assert c["resolution"]["symbol"]=="single_registered_market_default"
+    assert c["resolution"]["timeframe"]=="profile_default"
