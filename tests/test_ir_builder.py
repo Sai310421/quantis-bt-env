@@ -15,7 +15,7 @@ void OnTick(){
 
 def test_build_typed_ir():
     ir=build_strategy_ir(parse_mql_text(SRC))
-    assert ir.schema_version=="0.2"
+    assert ir.schema_version=="0.3"
     assert ir.conversion_status=="STRUCTURALLY_VALID"
     assert ir.conversion_fidelity<=85.0
     assert ir.parameters[0].name=="Lots"
