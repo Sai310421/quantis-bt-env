@@ -42,20 +42,22 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
     if ir.dependencies.external:b += ["external:"+x for x in ir.dependencies.external]
     # A direct-intent compiler cannot execute helper calls, position scans, CopyBuffer or mutable
     # state without changing strategy meaning.
-    if ir.state.helper_call_graph:
-        b.append("helper_call_lowering_pending")
-    elif ir.raw_source:
-        # Defensive fail-closed fallback: older/synthetic IR may omit the helper graph.
-        # A call from an execution event to a declared non-event helper must never be
-        # promoted by DIRECT_INTENT_V1 merely because graph extraction was absent.
+    # DIRECT_INTENT_V1 never lowers calls to declared helper functions.
+    # Prefer the extracted graph, but also scan the preserved raw source because
+    # one-line/synthetic MQL can evade the line-anchored function-body extractor.
+    helper_call=bool(ir.state.helper_call_graph)
+    if not helper_call and ir.raw_source:
         declared={f.name for f in ir.lifecycle.functions}
         events=set(ir.lifecycle.events)
         helpers=declared-events
-        if helpers:
-            event_bodies=[f.body or "" for f in ir.lifecycle.functions if f.name in events]
-            if any(re.search(r"\\b"+re.escape(h)+r"\\s*\\(", body)
-                   for h in helpers for body in event_bodies):
-                b.append("helper_call_lowering_pending")
+        for h in helpers:
+            # A declaration accounts for one occurrence; any additional call means
+            # execution depends on helper semantics which this profile cannot lower.
+            if len(re.findall(r"\\b"+re.escape(h)+r"\\s*\\(", ir.raw_source)) > 1:
+                helper_call=True
+                break
+    if helper_call:
+        b.append("helper_call_lowering_pending")
     if ir.state.position_apis or ir.state.order_management_apis:b.append("stateful_api_lowering_pending")
     for x in ir.state.runtime_apis:
         if x in SAFE_RUNTIME:s.append("runtime:"+x)
