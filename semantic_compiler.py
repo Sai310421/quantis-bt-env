@@ -19,6 +19,7 @@ class CompileReport:
 SUPPORTED_IND={"iMA","iATR","iRSI"}
 SUPPORTED_ORD={"MARKET","LIMIT","STOP"}
 UNSUPPORTED_STATE={"PositionModify","OrderModify"}
+SUPPORTED_RUNTIME={"MathMin","MathMax","MathPow","NormalizeDouble","iTime","SymbolInfoDouble","SymbolInfoInteger","AccountInfoDouble","PositionGetTicket","SetExpertMagicNumber"}
 
 def validate_semantics(ir:StrategyIR)->CompileReport:
     b=[]; s=[]
@@ -31,6 +32,9 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
         else: s.append("order:"+x.order_type)
     for x in ir.state.position_apis+ir.state.order_management_apis:
         if x in UNSUPPORTED_STATE: b.append("state_api:"+x)
+    for x in ir.state.runtime_apis:
+        if x not in SUPPORTED_RUNTIME: b.append("runtime_api:"+x)
+        else: s.append("runtime:"+x)
     # Phase 3 cannot preserve arbitrary MQL control flow yet. Require no unknown external deps.
     if ir.dependencies.external: b += ["external:"+x for x in ir.dependencies.external]
     if not ir.orders: b.append("no_order_intent")
@@ -45,7 +49,7 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
                 b.append("guard_runtime_call:"+o.id)
     for a in ir.state.actions:
         if a.get("api") in ("OrderDelete","PositionClose"):
-            s.append("state:"+a.get("api"))
+            b.append("state_action_codegen_pending:"+a.get("api"))
     for cb in ir.state.copy_buffers:
         if not cb.get("closed_bar"): b.append("copybuffer_live_bar")
     return CompileReport(not b,sorted(set(b)),sorted(set(s)))
