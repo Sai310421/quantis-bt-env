@@ -36,6 +36,7 @@ class MQLParseResult:
     includes: list[str]=field(default_factory=list)
     position_apis: list[str]=field(default_factory=list)
     order_management_apis: list[str]=field(default_factory=list)
+    runtime_apis: list[str]=field(default_factory=list)
     external_dependencies: list[str]=field(default_factory=list)
     unsupported: list[str]=field(default_factory=list)
     warnings: list[str]=field(default_factory=list)
@@ -93,6 +94,7 @@ INDICATORS={"iMA","iATR","iRSI","iMACD","iBands","iADX","iCCI","iStochastic","iC
 ORDERS={"Buy","Sell","BuyLimit","SellLimit","BuyStop","SellStop","BuyStopLimit","SellStopLimit","OrderSend"}
 POSITION_APIS={"PositionsTotal","PositionSelect","PositionSelectByTicket","PositionGetDouble","PositionGetInteger","PositionGetString","PositionClose","PositionModify"}
 ORDER_MGMT={"OrdersTotal","OrderSelect","OrderGetDouble","OrderGetInteger","OrderGetString","OrderDelete","OrderModify"}
+RUNTIME_APIS={"AccountInfoDouble","SymbolInfoDouble","SymbolInfoInteger","SymbolInfoTick","iTime","MathMin","MathMax","MathPow","NormalizeDouble","PositionGetTicket","SetExpertMagicNumber"}
 EVENTS={"OnInit","OnDeinit","OnTick","OnTimer","OnTrade","OnTradeTransaction","OnBookEvent","OnChartEvent","OnTester"}
 RISKY={"WebRequest":"external_http","SocketCreate":"socket","SocketConnect":"socket","#import":"native_import","ResourceCreate":"resource","EventSetMillisecondTimer":"subsecond_timer"}
 
@@ -121,6 +123,7 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
         r.orders.append(OrderCall(api,args,recv))
     r.position_apis=sorted({api for _,api,_,_ in _calls(text,POSITION_APIS)})
     r.order_management_apis=sorted({api for _,api,_,_ in _calls(text,ORDER_MGMT)})
+    r.runtime_apis=sorted({api for _,api,_,_ in _calls(text,RUNTIME_APIS)})
     # Function declarations; excludes control statements through return-type requirement.
     fp=re.compile(r'(?m)^\s*(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
     for m in fp.finditer(text): r.functions.append(FunctionDecl(m.group(1),m.group(2),m.group(3).strip()))
