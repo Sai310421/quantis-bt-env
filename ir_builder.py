@@ -33,7 +33,7 @@ def _function_semantics(raw_source,p):
     if raw_source is None: return [],[]
     text=strip_comments(raw_source)
     names={x.name for x in p.functions}
-    sig=re.compile(r'(?m)^\s*(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
+    sig=re.compile(r'(?<![A-Za-z0-9_])(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
     bodies={}
     for m in sig.finditer(text):
         op=text.find("{",m.start()); cl=_match_brace(text,op)
