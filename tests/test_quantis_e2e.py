@@ -6,9 +6,9 @@ def sample():
 def test_metrics_contract():
  t,e=sample();m=metrics(t,e,1000,2);assert m['total_trades']==16;assert 'sortino' in m and 'kelly_f' in m and 'cost_pct' in m;assert isinstance(m['pf'],dict)
 def test_validation_contract():
- t,e=sample();assert wfa(t)['status']=='COMPLETE';assert oos(t)['status']=='COMPLETE';assert mc(t,20)['status']=='COMPLETE'
+ t,e=sample();assert wfa(t)['status']=='BLOCKED';assert oos(t)['status']=='BLOCKED';assert wfa(t,selection_provenance={'method':'grid'})['status']=='COMPLETE';assert oos(t,locked_before_selection=True)['status']=='COMPLETE';assert mc(t,20)['status']=='COMPLETE'
 def test_dashboard_and_json(tmp_path):
- t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2};finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists()
+ t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid'},'oos_locked_before_selection':True};finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists()
 
 def test_exness_cost_profile_ready():
     from cost_model import CostModel,validate_cost_model,trade_cost
