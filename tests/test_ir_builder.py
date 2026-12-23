@@ -15,7 +15,7 @@ void OnTick(){
 
 def test_build_typed_ir():
     ir=build_strategy_ir(parse_mql_text(SRC))
-    assert ir.schema_version=="0.3"
+    assert ir.schema_version=="0.4"
     assert ir.conversion_status=="STRUCTURALLY_VALID"
     assert ir.conversion_fidelity<=85.0
     assert ir.parameters[0].name=="Lots"
@@ -36,3 +36,35 @@ def test_unsupported_blocks_promotion():
 def test_no_false_100_percent_fidelity():
     ir=build_strategy_ir(parse_mql_text('void OnTick(){ trade.Sell(0.1); }'))
     assert ir.conversion_fidelity < 100
+
+
+def test_ir_preserves_reference_params_globals_copybuffer_and_control_inventory():
+    src=r"""
+double g_last=0.0;
+int h;
+void Survey(int &count,double &lowest,double &profit) {
+  count=0;
+  for(int i=0;i<PositionsTotal();i++) { if(i>0) count++; }
+}
+void OnTick() {
+  double a[3];
+  CopyBuffer(h,0,1,3,a);
+  if(iTime(_Symbol,_Period,0)>0) trade.Buy(0.01,_Symbol);
+}
+"""
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    survey=next(x for x in ir.lifecycle.functions if x.name=="Survey")
+    assert survey.param_modes==["ref","ref","ref"]
+    assert any(x.name=="g_last" and x.scope=="global" for x in ir.state.variables)
+    assert ir.state.copy_buffers and ir.state.copy_buffers[0]["closed_bar"] is True
+    assert ir.state.control_constructs["for"]==1
+    assert ir.state.control_constructs["if"]==2
+    assert ir.orders[0].guards
+    assert ir.orders[0].event=="OnTick"
+    assert ir.raw_source==src
+
+def test_ir_fail_closed_when_copybuffer_control_flow_cannot_be_preserved():
+    src='void OnTick(){ if(true) CopyBuffer(h,0,1,3,a); }'
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    assert ir.conversion_status=="BLOCKED"
+    assert "copybuffer_control_flow_unresolved" in ir.blockers or any("unbraced_control_flow" in x for x in ir.blockers)
