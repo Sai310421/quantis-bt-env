@@ -1,46 +1,38 @@
-"""QUANTIS source-to-backtest orchestration layer."""
-from dataclasses import dataclass, asdict
+"""QUANTIS source-to-backtest orchestration.
+Phase 1 parses source; Phase 2 builds typed Strategy IR; Phase 3 compiles it for Nautilus.
+"""
 from pathlib import Path
-import re, json
+import json
 from mql_parser import parse_mql_file
+from ir_builder import build_strategy_ir
+from strategy_ir import StrategyIR
 
-@dataclass
-class StrategyIR:
-    source_type: str
-    symbols: list
-    timeframes: list
-    indicators: list
-    order_apis: list
-    parameters: dict
-    unsupported: list
-    conversion_fidelity: float
-    parser_details: dict | None = None
+def analyze_source(path:str)->StrategyIR:
+    p=Path(path)
+    if p.suffix.lower() not in (".mq5",".mq4"):
+        ir=StrategyIR(source_type={".py":"python",".pine":"pine"}.get(p.suffix.lower(),"unknown"))
+        ir.unsupported=["semantic_parser_not_implemented"]
+        ir.blockers=["semantic_parser_not_implemented"]
+        ir.conversion_status="BLOCKED"
+        return ir
+    return build_strategy_ir(parse_mql_file(path))
 
-def analyze_source(path: str) -> StrategyIR:
-    p=Path(path); ext=p.suffix.lower()
-    if ext in (".mq5",".mq4"):
-        pr=parse_mql_file(path)
-        params={x.name:{"type":x.type,"default":x.default,"group":x.group} for x in pr.inputs}
-        # Parser fidelity here means front-end coverage, not strategy conversion fidelity.
-        fidelity=max(0.0,100.0-15.0*len(pr.unsupported)-2.0*len(pr.warnings))
-        return StrategyIR(pr.source_type,pr.symbols,pr.timeframes,
-            sorted({x.api for x in pr.indicators}),sorted({x.api for x in pr.orders}),
-            params,pr.unsupported,fidelity,pr.dict())
-    text=p.read_text(encoding="utf-8",errors="ignore")
-    st={".pine":"pine",".py":"python"}.get(ext,"unknown")
-    symbols=sorted(set(re.findall(r'\b(?:XAUUSD|USDJPY|EURUSD|GBPUSD|BTCUSD|US30|NQ|GC)\b',text,re.I)))
-    tfs=sorted(set(re.findall(r'\b(M1|M5|M15|M30|H1|H4|D1|W1)\b',text,re.I)))
-    return StrategyIR(st,symbols,tfs,[],[],{},["semantic_parser_not_implemented"],0.0,None)
-
-def source_pipeline(path: str, data_registry=None, costs=None, validation=None):
+def source_pipeline(path:str,costs=None,validation=None):
     ir=analyze_source(path)
+    phase3_ready=ir.conversion_status=="STRUCTURALLY_VALID" and not ir.blockers
     return {
-      "status":"ANALYZED_NOT_BACKTESTED",
-      "source":path,"ir":asdict(ir),"data_resolution":"PENDING",
-      "primary_engine":"NautilusTrader","reference_engine":"quantis_bt",
+      "status":"IR_READY_FOR_NAUTILUS_COMPILER" if phase3_ready else "IR_BLOCKED",
+      "source":path,
+      "ir":ir.dict(),
+      "phase1_parser":"COMPLETE",
+      "phase2_strategy_ir":"COMPLETE",
+      "phase3_nautilus_compiler":"PENDING",
+      "data_resolution":"PENDING",
+      "primary_engine":"NautilusTrader",
+      "reference_engine":"quantis_bt",
       "cost_model":costs or {},
       "validation_plan":validation or {"wfa":True,"oos":True,"monte_carlo":True},
-      "warning":"No PASS/HOLD/REJECT is valid until data resolution, Nautilus execution, costs, WFA/OOS and Monte Carlo complete."
+      "warning":"IR structural validity is not execution fidelity. No BT/PASS is valid before Phase 3+."
     }
 
 if __name__=="__main__":
