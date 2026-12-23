@@ -1,0 +1,17 @@
+{
+  "schema": "quantis-acceptance/1.0",
+  "completion_state": ["NOT_STARTED","IN_PROGRESS","BLOCKED","EVIDENCE_COMPLETE"],
+  "pipeline": ["source_analyzer","strategy_ir","symbol_timeframe_resolver","data_registry_resolver","nautilus_bt","cost_model","wfa","oos","monte_carlo","metrics_evaluation","dashboard"],
+  "required_metrics": ["max_dd","pf","rf","win_rate","sharpe","sortino","kelly_f","avg_r","total_trades","daily_entries","weekly_entries","monthly_entries","trades_per_week","avg_lots","daily_pnl","weekly_pnl","monthly_pnl","green_months","max_consecutive_losses","cost_pct","mae","mfe","expectancy","cvar","holding_time"],
+  "required_costs": ["spread","commission","slippage","swap_funding","cashback"],
+  "required_evidence": ["run_id","source_sha256","strategy_ir_sha256","generated_strategy_sha256","catalog_identity","covered_interval","engine_version","symbol","timeframe","raw_event_count","order_count","fill_count","trade_count","conversion_fidelity","wfa","oos","monte_carlo","evaluation","dashboard_artifact"],
+  "fail_closed": {
+    "unsupported_semantics": true,
+    "conditional_to_unconditional_forbidden": true,
+    "raw_bidask_to_ohlc_fallback_forbidden": true,
+    "missing_cost_input_blocks_pass": true,
+    "missing_data_blocks_pass": true,
+    "workflow_file_without_run_is_not_evidence": true
+  },
+  "generic_acceptance_classes": ["simple_single_position","indicator_copybuffer","helper_stateful","position_management","grid_basket_multi_position"]
+}
