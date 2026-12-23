@@ -49,3 +49,32 @@ def test_external_dependency_is_explicit():
     r=parse_mql_text('void OnTick(){ WebRequest("GET","x","",0,NULL,0,NULL,NULL); }')
     assert "WebRequest" in r.unsupported
     assert "external_http" in r.external_dependencies
+
+
+def test_runtime_timeframe_reference_params_globals_copybuffer_and_control_inventory():
+    src=r"""
+double g_last=0.0;
+int buf[];
+void Survey(int &count,double &lowest,double &profit) {
+  count=0;
+  for(int i=0;i<PositionsTotal();i++) { if(i>0) count++; }
+}
+void OnTick() {
+  double a[3];
+  CopyBuffer(h,0,1,3,a);
+  if(iTime(_Symbol,_Period,0)>0) g_last=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
+}
+"""
+    r=parse_mql_text(src)
+    assert "_Period" in r.timeframes
+    survey=next(x for x in r.functions if x.name=="Survey")
+    assert survey.param_modes==["ref","ref","ref"]
+    assert any(x.name=="g_last" and x.scope=="global" for x in r.variables)
+    assert r.copy_buffer_calls and r.copy_buffer_calls[0][2]=="1"
+    assert r.control_constructs["for"]==1 and r.control_constructs["if"]==2
+    assert "CopyBuffer" in r.runtime_apis and "iTime" in r.runtime_apis
+    assert "SymbolInfoDouble" in r.runtime_apis
+
+def test_period_current_is_runtime_binding():
+    r=parse_mql_text("void OnTick(){ datetime t=iTime(_Symbol,PERIOD_CURRENT,0); }")
+    assert "_Period" in r.timeframes
