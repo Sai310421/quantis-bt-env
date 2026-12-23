@@ -66,7 +66,10 @@ class GeneratedStrategy(Strategy):
         return list(self.cache.positions_open(strategy_id=self.id))
     def on_order_filled(self,event):
         self.audit["fills"]+=1
-        px=_f(event.last_px);qty=_f(event.last_qty);ts=int(event.ts_event)
+        px=_f(event.last_px);units=_f(event.last_qty);ts=int(event.ts_event)
+        contract_size=float(getattr(self.instrument,"contract_size",0) or 0)
+        if contract_size<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_contract_size_missing")
+        qty=units/contract_size
         if self._closing and self._basket:
             q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
             self._basket["closed_qty"]=self._basket.get("closed_qty",0.0)+qty
@@ -103,20 +106,23 @@ class GeneratedStrategy(Strategy):
         n,lowest,profit=self._survey(bid)
         if n and profit>0:self._close_all();return
         if n>=self.maxp or len(c)<self.ma+3:return
-        r1=_rsi(c[:-1],self.rp);r0=_rsi(c[:-2],self.rp)
+        r1=_rsi(c,self.rp);r0=_rsi(c[:-1],self.rp)
         if r1 is None or r0 is None:return
         crossed=r1<self.rl and r0>=self.rl
         if n==0:
             if not crossed:return
-            sma=sum(c[-self.ma-1:-1])/self.ma
+            sma=sum(c[-self.ma:])/self.ma
             if bid<sma:return
         elif r1>=self.rl:return
         if n:
-            a=_atr(h[:-1],l[:-1],c[:-1],self.ap)
+            a=_atr(h,l,c,self.ap)
             if not a or a<=0:return
             need=a*self.am*(self.growth**(n-1) if self.growth>1 else 1)
             if lowest-ask<need:return
-        qty=self.instrument.make_qty(self.lot);self._expected_entries.append(ask)
+        # MQL volume is lots; Nautilus quantity is instrument units. Fail closed unless contract size is explicit.
+        contract_size=float(getattr(self.instrument,"contract_size",0) or 0)
+        if contract_size<=0:raise RuntimeError("mql_lot_to_nautilus_quantity_contract_size_missing")
+        qty=self.instrument.make_qty(self.lot*contract_size);self._expected_entries.append(ask)
         self.submit_order(self.order_factory.market(instrument_id=self.config.instrument_id,order_side=OrderSide.BUY,quantity=qty));self.audit["orders_submitted"]+=1
     def on_quote_tick(self,t):
         self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask;self._mark_audit(bid)
