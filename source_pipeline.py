@@ -15,7 +15,7 @@ def analyze_source(path:str)->StrategyIR:
         ir.blockers=["semantic_parser_not_implemented"]
         ir.conversion_status="BLOCKED"
         return ir
-    return build_strategy_ir(parse_mql_file(path))
+    return build_strategy_ir(parse_mql_file(path), p.read_text(encoding="utf-8",errors="ignore"))
 
 def source_pipeline(path:str,costs=None,validation=None):
     ir=analyze_source(path)
