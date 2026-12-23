@@ -35,7 +35,7 @@ class StateIR:
     runtime_apis:list[str]=field(default_factory=list)
     actions:list[dict[str,Any]]=field(default_factory=list)
     copy_buffers:list[dict[str,Any]]=field(default_factory=list)
-    control_constructs:dict[str,int]=field(default_factory=dict)
+    control_constructs:dict[str,int]=field(default_factory=dict)\n    helper_call_graph:list[dict[str,Any]]=field(default_factory=list)
 @dataclass
 class DependencyIR:
     includes:list[str]=field(default_factory=list)
