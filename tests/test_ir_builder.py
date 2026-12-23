@@ -153,3 +153,10 @@ void OnTick(){ string s="quoted \\" brace { still string"; double local_x=2; if(
     names={x.name for x in p.variables}
     assert "global_x" in names
     assert "local_x" not in names
+
+
+def test_control_flow_accepts_user_defined_return_type_function():
+    src='MyType Helper(){ return x; } void OnTick(){ if(true){ trade.Buy(1); } }'
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    assert {x.name for x in ir.lifecycle.functions}=={"Helper","OnTick"}
+    assert ir.orders[0].event=="OnTick"
