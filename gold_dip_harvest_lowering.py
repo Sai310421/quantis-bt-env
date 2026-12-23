@@ -54,6 +54,8 @@ def _atr(h,l,c,p):
 class GeneratedConfig(StrategyConfig, frozen=True):
     instrument_id: InstrumentId
     units_per_lot: float
+    starting_balance: float = 1000.0
+    leverage: float = 2000.0
 
 class GeneratedStrategy(Strategy):
     def __init__(self,config,params=None):
@@ -63,9 +65,9 @@ class GeneratedStrategy(Strategy):
         self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200)));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15))
         self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288)));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01)))
         self.first_mult=float(p.get("Inp_FirstLotMult",1.0));self.close_positive=bool(p.get("Inp_CloseOnTotalPositive",True))
-        self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0))
+        self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0)) or self.balance
         self.min_margin_level=float(p.get("Inp_MinMarginLevel",200.0));self.max_spread_pips=float(p.get("Inp_MaxSpreadPips",50.0))
-        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
+        self.balance=float(config.starting_balance);self.leverage=float(config.leverage);self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
@@ -87,6 +89,7 @@ class GeneratedStrategy(Strategy):
                 entry_slip=sum(max(0.0,x["price"]-x.get("expected",x["price"]))*x["qty"]*units_per_lot for x in self._basket["entries"])
                 exit_slip=max(0.0,(self._expected_exit if self._expected_exit is not None else exit_px)-exit_px)*q*units_per_lot
                 slippage=entry_slip+exit_slip
+                self.balance+=gross-commission-slippage
                 self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
                   "gross_pnl":gross,"commission":commission,"slippage":slippage,"slippage_policy":"SIMULATED_FILL_MINUS_TRIGGER_TOUCH","swap":0.0,"pnl":gross-commission-slippage,
                   "mae_price":self._basket["mae"],"mfe_price":self._basket["mfe"],"excursion_unit":"PRICE"})
@@ -114,6 +117,11 @@ class GeneratedStrategy(Strategy):
         n,lowest,profit=self._survey(bid)
         if n and self.close_positive and profit>0:self._close_all();return
         if n>=self.maxp:return
+        if n>0 and self.min_margin_level>0:
+            units=sum(_f(x.quantity) for x in self._positions())
+            margin=(units*bid/self.leverage) if self.leverage>0 else 0.0
+            ml=((self.balance+profit)/margin*100.0) if margin>0 else 0.0
+            if ml>0 and ml<self.min_margin_level:return
         warm=max(self.rp+2,self.ap+1,(self.ma+3 if self.ma>0 else 0))
         if len(c)<warm:return
         r1=_rsi(c,self.rp);r0=_rsi(c[:-1],self.rp)
@@ -144,7 +152,8 @@ class GeneratedStrategy(Strategy):
         if self.max_loss_pct>0 and self.capital>0:
             by_pct=self.capital*self.max_loss_pct/100.0;cap=min(cap,by_pct) if cap>0 else by_pct
         if n>0 and cap>0 and profit<=-cap:self._close_all();return
-        if self.max_spread_pips>0 and ask-bid>self.max_spread_pips*0.01:return
+        point=_f(self.instrument.price_increment)
+        if self.max_spread_pips>0 and ask-bid>self.max_spread_pips*point*10.0:return
         sec=int(t.ts_event)//1_000_000_000;bucket=(sec//300)*300
         if self.cur is None:self.cur=[bucket,bid,bid,bid];return
         if bucket!=self.cur[0]:
