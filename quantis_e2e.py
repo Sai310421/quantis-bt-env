@@ -27,7 +27,7 @@ def metrics(trades,equity,initial=1000.0,total_cost=0.0):
       "monthly_entries":float(pd.Series(1,index=ts).resample("ME").sum().mean()),"trades_per_week":float(pd.Series(1,index=ts).resample("W").sum().mean()),
       "avg_lots":float(t.qty.mean()) if "qty" in t else None,"daily_pnl":float(daily.mean()),"weekly_pnl":float(weekly.mean()),"monthly_pnl":float(monthly.mean()),
       "green_months":int((monthly>0).sum()),"max_consecutive_losses":best,"cost_pct":100*total_cost/wins if wins>0 else None,
-      "mae":float(t.mae.dropna().mean()) if "mae" in t and t.mae.notna().any() else None,"mfe":float(t.mfe.dropna().mean()) if "mfe" in t and t.mfe.notna().any() else None,"expectancy":float(p.mean()),
+      "mae_price":float(t.mae_price.dropna().mean()) if "mae_price" in t and t.mae_price.notna().any() else None,"mfe_price":float(t.mfe_price.dropna().mean()) if "mfe_price" in t and t.mfe_price.notna().any() else None,"excursion_unit":"PRICE" if "mae_price" in t and "mfe_price" in t else None,"expectancy":float(p.mean()),
       "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
 
 def wfa(trades,folds=4,selection_provenance=None):
@@ -59,7 +59,7 @@ def dashboard(run,path):
     ax=fig.add_subplot(gs[0,:]);ax.plot(pd.to_datetime(e.time),e.equity);ax.set_title("QUANTIS | "+run["symbol"]+" | Net P&L $%.2f | Green Months %s"%(m["net_pnl"],m["green_months"]))
     d=pd.Series(t.pnl.values,index=pd.to_datetime(t.exit_time,utc=True)).resample("1D").sum();a=fig.add_subplot(gs[1,0]);a.bar(d.index,d.values);a.set_title("DAILY P&L")
     eq=e.equity.astype(float).to_numpy();dd=(np.maximum.accumulate(eq)-eq)/np.maximum.accumulate(eq);a=fig.add_subplot(gs[1,1]);a.plot(pd.to_datetime(e.time),dd*100);a.set_title("DRAWDOWN %")
-    a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae","mfe","expectancy","cvar"]
+    a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae_price","mfe_price","expectancy","cvar"]
     a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
 def finalize(run,out_dir):
@@ -69,7 +69,7 @@ def finalize(run,out_dir):
     reasons=[]
     for x in ("wfa","oos","monte_carlo"):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")
-    for k in ("mae","mfe"):
+    for k in ("mae_price","mfe_price"):
         if run["metrics"].get(k) is None:reasons.append(k+"_missing")
     required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","order_count","fill_count")
     for k in required_evidence:
