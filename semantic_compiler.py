@@ -53,7 +53,7 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
         for h in helpers:
             # A declaration accounts for one occurrence; any additional call means
             # execution depends on helper semantics which this profile cannot lower.
-            if len(re.findall(r"\\b"+re.escape(h)+r"\\s*\\(", ir.raw_source)) > 1:
+            if len(re.findall(r"\b"+re.escape(h)+r"\s*\(", ir.raw_source)) > 1:
                 helper_call=True
                 break
     if helper_call:
