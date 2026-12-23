@@ -55,4 +55,4 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
                       list(cf.copy_buffers) if cf else []),
         dependencies=DependencyIR(list(p.includes),list(p.external_dependencies)),
         unsupported=list(p.unsupported),warnings=warnings,
-        conversion_status=status,conversion_fidelity=fidelity,blockers=sorted(set(blockers)))
+        conversion_status=status,conversion_fidelity=fidelity,blockers=sorted(set(blockers)),raw_source=raw_source)
