@@ -14,7 +14,7 @@ void OnTick(){
 '''
 
 def test_build_typed_ir():
-    ir=build_strategy_ir(parse_mql_text(SRC))
+    ir=build_strategy_ir(parse_mql_text(SRC),SRC)
     assert ir.schema_version=="0.4"
     assert ir.conversion_status=="STRUCTURALLY_VALID"
     assert ir.conversion_fidelity<=85.0
@@ -29,12 +29,12 @@ def test_build_typed_ir():
 
 def test_unsupported_blocks_promotion():
     src='void OnTick(){ WebRequest("GET","x","",0,NULL,0,NULL,NULL); trade.Buy(1); }'
-    ir=build_strategy_ir(parse_mql_text(src))
+    ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_status=="BLOCKED"
     assert "WebRequest" in ir.blockers
 
 def test_no_false_100_percent_fidelity():
-    ir=build_strategy_ir(parse_mql_text('void OnTick(){ trade.Sell(0.1); }'))
+    src='void OnTick(){ trade.Sell(0.1); }'\n    ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_fidelity < 100
 
 
