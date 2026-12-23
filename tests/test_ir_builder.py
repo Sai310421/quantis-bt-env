@@ -97,3 +97,19 @@ void OnTick(){
     assert "lowest=1" in survey.body and "profit=2" in survey.body
     ontick=next(x for x in ir.lifecycle.functions if x.name=="OnTick")
     assert "Survey(low,p)" in ontick.body
+
+
+def test_ir_preserves_copybuffer_inside_if_condition():
+    src=r"""
+void OnTick() {
+  double r[];
+  if(CopyBuffer(h,0,1,2,r) != 2)
+    return;
+  trade.Buy(0.01,_Symbol);
+}
+"""
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    assert len(ir.state.copy_buffers)==1
+    assert ir.state.copy_buffers[0]["args"][2]=="1"
+    assert ir.state.copy_buffers[0]["closed_bar"] is True
+    assert "copybuffer_control_flow_unresolved" not in ir.blockers
