@@ -12,5 +12,5 @@ def test_dashboard_and_json(tmp_path):
 
 def test_exness_cost_profile_ready():
     from cost_model import CostModel,validate_cost_model,trade_cost
-    v=validate_cost_model(CostModel());assert v["ready"];assert v["net_commission_per_lot_side"]==10.0
-    x=trade_cost(1.0);assert x["net"]==20.0
+    v=validate_cost_model(CostModel());assert v["ready"];assert v["commission_per_lot_side"]==12.0;assert v["rebates_in_performance"] is False
+    x=trade_cost(1.0);assert x["net"]==24.0;assert x["rebate_applied"]==0.0
