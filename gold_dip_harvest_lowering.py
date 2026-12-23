@@ -67,7 +67,7 @@ class GeneratedStrategy(Strategy):
         self.first_mult=float(p.get("Inp_FirstLotMult",1.0));self.close_positive=bool(p.get("Inp_CloseOnTotalPositive",True))
         self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0)) or self.balance
         self.min_margin_level=float(p.get("Inp_MinMarginLevel",200.0));self.max_spread_pips=float(p.get("Inp_MaxSpreadPips",50.0))
-        self.balance=float(config.starting_balance);self.leverage=float(config.leverage);self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
+        self.balance=float(config.starting_balance);self.leverage=float(config.leverage);self.bars=[];self.equity_audit=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
@@ -147,6 +147,7 @@ class GeneratedStrategy(Strategy):
     def on_quote_tick(self,t):
         self.audit["ticks"]+=1;bid,ask=_f(t.bid_price),_f(t.ask_price);self.last_bid,self.last_ask=bid,ask;self._mark_audit(bid)
         n,lowest,profit=self._survey(bid)
+        self.equity_audit.append({"time":int(t.ts_event),"equity":self.balance+profit})
         cap=0.0
         if self.max_loss_money>0:cap=self.max_loss_money
         if self.max_loss_pct>0 and self.capital>0:
