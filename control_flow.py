@@ -60,7 +60,16 @@ def _walk(block,event,guards=(),loop=None,out=None):
             j=p
             while j<len(block) and block[j].isspace():j+=1
             if j>=len(block) or block[j]!="{":
-                out.blockers.append("unbraced_control_flow:"+typ);i=p;continue
+                # A single unbraced statement is deterministic C/MQL syntax; preserve it.
+                semi=block.find(";",j)
+                if semi<0:
+                    out.blockers.append("unresolved_unbraced_control_flow:"+typ); i=p; continue
+                stmt=block[j:semi+1]
+                if typ in ("if","else if"):
+                    _walk(stmt,event,guards+(cond,),loop,out)
+                else:
+                    _walk(stmt,event,guards,typ+"("+cond+")",out)
+                i=semi+1; continue
             k=_match_brace(block,j)
             if k<0:out.blockers.append("unclosed_control_flow:"+typ);break
             if typ in ("if","else if"):_walk(block[j+1:k],event,guards+(cond,),loop,out)
