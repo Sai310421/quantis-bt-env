@@ -14,7 +14,10 @@ def metrics(trades,equity,initial=1000.0,total_cost=0.0):
     p=t.pnl.astype(float);wins=p[p>0].sum();losses=-p[p<0].sum();ts=pd.to_datetime(t.exit_time,utc=True)
     daily=pd.Series(p.values,index=ts).resample("1D").sum();weekly=pd.Series(p.values,index=ts).resample("W").sum();monthly=pd.Series(p.values,index=ts).resample("ME").sum()
     eq=e.equity.astype(float).to_numpy();peak=np.maximum.accumulate(eq);dd=(peak-eq)/np.where(peak==0,1,peak);mdd=float(dd.max())
-    dr=daily/initial;sd=dr.std(ddof=1);down=dr[dr<0];ds=down.std(ddof=1)
+    eqs=pd.Series(e.equity.astype(float).values,index=pd.to_datetime(e.time,utc=True)).sort_index()
+    day_eq=eqs.resample("1D").last().dropna();week_eq=eqs.resample("W").last().dropna();month_eq=eqs.resample("ME").last().dropna()
+    dr=day_eq.pct_change().dropna();wr_ret=week_eq.pct_change().dropna();mr_ret=month_eq.pct_change().dropna()
+    sd=dr.std(ddof=1);down=dr[dr<0];ds=down.std(ddof=1)
     wr=float((p>0).mean());aw=float(p[p>0].mean()) if (p>0).any() else 0.;al=abs(float(p[p<0].mean())) if (p<0).any() else 0.
     lossrun=best=0
     for x in p: lossrun=lossrun+1 if x<0 else 0;best=max(best,lossrun)
@@ -25,7 +28,7 @@ def metrics(trades,equity,initial=1000.0,total_cost=0.0):
       "avg_r":float(t.r.dropna().mean()) if "r" in t and t.r.notna().any() else None,"total_trades":int(len(t)),
       "daily_entries":float(pd.Series(1,index=ts).resample("1D").sum().mean()),"weekly_entries":float(pd.Series(1,index=ts).resample("W").sum().mean()),
       "monthly_entries":float(pd.Series(1,index=ts).resample("ME").sum().mean()),"trades_per_week":float(pd.Series(1,index=ts).resample("W").sum().mean()),
-      "avg_lots":float(t.qty.mean()) if "qty" in t else None,"daily_pnl":float(daily.mean()),"weekly_pnl":float(weekly.mean()),"monthly_pnl":float(monthly.mean()),"daily_return":float((daily/initial).mean()),"weekly_return":float((weekly/initial).mean()),"monthly_return":float((monthly/initial).mean()),
+      "avg_lots":float(t.qty.mean()) if "qty" in t else None,"daily_pnl":float(daily.mean()),"weekly_pnl":float(weekly.mean()),"monthly_pnl":float(monthly.mean()),"daily_return":float(dr.mean()) if len(dr) else None,"weekly_return":float(wr_ret.mean()) if len(wr_ret) else None,"monthly_return":float(mr_ret.mean()) if len(mr_ret) else None,
       "green_months":int((monthly>0).sum()),"max_consecutive_losses":best,"cost_pct":100*total_cost/wins if wins>0 else None,"cost_pct_basis":"TOTAL_COST_OVER_GROSS_PROFIT",
       "mae_price":float(t.mae_price.dropna().mean()) if "mae_price" in t and t.mae_price.notna().any() else None,"mfe_price":float(t.mfe_price.dropna().mean()) if "mfe_price" in t and t.mfe_price.notna().any() else None,"excursion_unit":"PRICE" if "mae_price" in t and "mfe_price" in t else None,"expectancy":float(p.mean()),
       "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
