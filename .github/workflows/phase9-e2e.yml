@@ -1,6 +1,11 @@
 name: QUANTIS Phase 9 E2E Acceptance
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'acceptance/phase9.trigger'
+      - '.github/workflows/phase9-e2e.yml'
 permissions:
   contents: read
   actions: read
