@@ -31,19 +31,21 @@ def metrics(trades,equity,initial=1000.0,total_cost=0.0):
       "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
 
 def wfa(trades,folds=4,selection_provenance=None):
-    # A split without train-side parameter selection is not WFA. Fail closed rather than mislabel it.
-    if not selection_provenance:
-        return {"status":"BLOCKED","reason":"parameter_selection_provenance_missing","folds":[]}
-    n=len(trades);step=n//folds
-    if n<folds*2:return {"status":"INSUFFICIENT","folds":[]}
-    return {"status":"COMPLETE","selection_provenance":selection_provenance,
-      "folds":[{"train_n":i*step,"validation_n":len(trades[i*step:min((i+1)*step,n)]),
-      "validation_net":sum(x["pnl"] for x in trades[i*step:min((i+1)*step,n)])} for i in range(1,folds)]}
+    p=selection_provenance or {}
+    required=("method","candidate_count","selected_params","train_windows","validation_windows","evidence_sha256")
+    missing=[k for k in required if not p.get(k)]
+    if missing:return {"status":"BLOCKED","reason":"wfa_selection_evidence_missing:"+",".join(missing),"folds":[]}
+    if len(p["train_windows"])!=len(p["validation_windows"]):return {"status":"BLOCKED","reason":"wfa_window_count_mismatch","folds":[]}
+    return {"status":"COMPLETE","selection_provenance":p,"folds":[{"train_window":tr,"validation_window":va} for tr,va in zip(p["train_windows"],p["validation_windows"])]}
 
-def oos(trades,f=.2,locked_before_selection=False):
-    cut=max(1,int(len(trades)*(1-f)));x=trades[cut:]
-    if not locked_before_selection:return {"status":"BLOCKED","reason":"oos_not_proven_locked_before_selection","untouched_fraction":f,"n":len(x)}
-    return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"locked_before_selection":True,"n":len(x),"net":sum(z["pnl"] for z in x)}
+def oos(trades,f=.2,lock_manifest=None):
+    m=lock_manifest or {}
+    required=("locked_before_selection","cutoff","evidence_sha256")
+    missing=[k for k in required if not m.get(k)]
+    if missing:return {"status":"BLOCKED","reason":"oos_lock_evidence_missing:"+",".join(missing),"untouched_fraction":f,"n":0}
+    if m["locked_before_selection"] is not True:return {"status":"BLOCKED","reason":"oos_not_proven_locked_before_selection","untouched_fraction":f,"n":0}
+    cutoff=pd.to_datetime(m["cutoff"],utc=True);x=[z for z in trades if pd.to_datetime(z["exit_time"],utc=True)>=cutoff]
+    return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"lock_manifest":m,"n":len(x),"net":sum(z["pnl"] for z in x)}
 
 def mc(trades,runs=1000,seed=310421):
     p=np.array([x["pnl"] for x in trades],float)
@@ -65,7 +67,7 @@ def dashboard(run,path):
 def finalize(run,out_dir):
     out=Path(out_dir);out.mkdir(parents=True,exist_ok=True)
     run.setdefault("run_id","quantis-"+uuid.uuid4().hex)
-    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],locked_before_selection=run.get("oos_locked_before_selection",False));run["monte_carlo"]=mc(run["trades"])
+    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"));run["monte_carlo"]=mc(run["trades"])
     reasons=[]
     for x in ("wfa","oos","monte_carlo"):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")
