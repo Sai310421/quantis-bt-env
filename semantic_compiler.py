@@ -42,7 +42,20 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
     if ir.dependencies.external:b += ["external:"+x for x in ir.dependencies.external]
     # A direct-intent compiler cannot execute helper calls, position scans, CopyBuffer or mutable
     # state without changing strategy meaning.
-    if ir.state.helper_call_graph:b.append("helper_call_lowering_pending")
+    if ir.state.helper_call_graph:
+        b.append("helper_call_lowering_pending")
+    elif ir.raw_source:
+        # Defensive fail-closed fallback: older/synthetic IR may omit the helper graph.
+        # A call from an execution event to a declared non-event helper must never be
+        # promoted by DIRECT_INTENT_V1 merely because graph extraction was absent.
+        declared={f.name for f in ir.lifecycle.functions}
+        events=set(ir.lifecycle.events)
+        helpers=declared-events
+        if helpers:
+            event_bodies=[f.body or "" for f in ir.lifecycle.functions if f.name in events]
+            if any(re.search(r"\\b"+re.escape(h)+r"\\s*\\(", body)
+                   for h in helpers for body in event_bodies):
+                b.append("helper_call_lowering_pending")
     if ir.state.position_apis or ir.state.order_management_apis:b.append("stateful_api_lowering_pending")
     for x in ir.state.runtime_apis:
         if x in SAFE_RUNTIME:s.append("runtime:"+x)
