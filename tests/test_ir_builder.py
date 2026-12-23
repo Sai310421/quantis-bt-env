@@ -113,3 +113,19 @@ void OnTick() {
     assert ir.state.copy_buffers[0]["args"][2]=="1"
     assert ir.state.copy_buffers[0]["closed_bar"] is True
     assert "copybuffer_control_flow_unresolved" not in ir.blockers
+
+
+def test_ir_fail_closed_on_path_sensitive_early_return_before_order():
+    src=r"""
+void OnTick() {
+  if(!ready)
+    return;
+  if(risk_bad) {
+    return;
+  }
+  trade.Buy(0.01,_Symbol);
+}
+"""
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    assert ir.conversion_status=="BLOCKED"
+    assert "path_sensitive_early_return:OnTick" in ir.blockers
