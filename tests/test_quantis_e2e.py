@@ -1,0 +1,11 @@
+from quantis_e2e import metrics,wfa,oos,mc,finalize
+def sample():
+ t=[{'entry_time':'2026-01-01','exit_time':'2026-01-01','pnl':10,'qty':.01,'r':1,'mae':-2,'mfe':12},{'entry_time':'2026-01-02','exit_time':'2026-01-02','pnl':-5,'qty':.01,'r':-.5,'mae':-6,'mfe':2}]*8
+ e=[{'time':'2026-01-%02d'%i,'equity':1000+i} for i in range(1,17)]
+ return t,e
+def test_metrics_contract():
+ t,e=sample();m=metrics(t,e,1000,2);assert m['total_trades']==16;assert 'sortino' in m and 'kelly_f' in m and 'cost_pct' in m;assert isinstance(m['pf'],dict)
+def test_validation_contract():
+ t,e=sample();assert wfa(t)['status']=='COMPLETE';assert oos(t)['status']=='COMPLETE';assert mc(t,20)['status']=='COMPLETE'
+def test_dashboard_and_json(tmp_path):
+ t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2};finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists()
