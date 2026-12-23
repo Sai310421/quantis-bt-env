@@ -15,6 +15,8 @@ class VariableIR:
 class FunctionIR:
     return_type:str; name:str; params:str
     param_modes:list[str]=field(default_factory=list)
+    body:str|None=None
+    calls:list[dict[str,Any]]=field(default_factory=list)
 @dataclass
 class IndicatorIR:
     id:str; kind:str; symbol_expr:str|None; timeframe_expr:str|None
