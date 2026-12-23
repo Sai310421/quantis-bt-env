@@ -1,0 +1,34 @@
+name: QUANTIS Source-to-Nautilus Gate
+on:
+  workflow_dispatch:
+    inputs:
+      source_path:
+        description: 'Strategy source path committed in this repository'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  source-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install -r requirements.txt
+      - name: Analyze source and build IR gate
+        run: python source_pipeline.py "${{ inputs.source_path }}" > source_pipeline_result.json
+      - name: Enforce no-fake-BT gate
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('source_pipeline_result.json'))
+          print(json.dumps(r,indent=2))
+          if r.get('status') != 'ANALYZED_NOT_BACKTESTED':
+              raise SystemExit('Unexpected pipeline state')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quantis-source-analysis-${{ github.run_id }}
+          path: source_pipeline_result.json
+          retention-days: 90
