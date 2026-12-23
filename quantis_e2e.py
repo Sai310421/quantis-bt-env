@@ -1,0 +1,61 @@
+"""QUANTIS phases 5-8 post-run evidence, validation, metrics and dashboard."""
+import json, math
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+def ratio(n,d,name):
+    if abs(d)<1e-12:return {"value":"INF" if n>0 else None,"reason":name+"_denominator_zero"}
+    return {"value":float(n/d),"reason":None}
+
+def metrics(trades,equity,initial=1000.0,total_cost=0.0):
+    t=pd.DataFrame(trades); e=pd.DataFrame(equity)
+    if t.empty:raise ValueError("zero_trades")
+    p=t.pnl.astype(float);wins=p[p>0].sum();losses=-p[p<0].sum();ts=pd.to_datetime(t.exit_time,utc=True)
+    daily=pd.Series(p.values,index=ts).resample("1D").sum();weekly=pd.Series(p.values,index=ts).resample("W").sum();monthly=pd.Series(p.values,index=ts).resample("ME").sum()
+    eq=e.equity.astype(float).to_numpy();peak=np.maximum.accumulate(eq);dd=(peak-eq)/np.where(peak==0,1,peak);mdd=float(dd.max())
+    dr=daily/initial;sd=dr.std(ddof=1);down=dr[dr<0];ds=down.std(ddof=1)
+    wr=float((p>0).mean());aw=float(p[p>0].mean()) if (p>0).any() else 0.;al=abs(float(p[p<0].mean())) if (p<0).any() else 0.
+    lossrun=best=0
+    for x in p: lossrun=lossrun+1 if x<0 else 0;best=max(best,lossrun)
+    q=np.quantile(p,.05)
+    return {"net_pnl":float(p.sum()),"max_dd":mdd,"pf":ratio(wins,losses,"pf"),"rf":ratio(float(p.sum()),mdd*initial,"rf"),
+      "win_rate":wr,"sharpe":float(dr.mean()/sd*math.sqrt(252)) if len(dr)>1 and sd>0 else None,
+      "sortino":float(dr.mean()/ds*math.sqrt(252)) if len(down)>1 and ds>0 else None,"kelly_f":wr-(1-wr)/(aw/al) if aw>0 and al>0 else None,
+      "avg_r":float(t.r.dropna().mean()) if "r" in t and t.r.notna().any() else None,"total_trades":int(len(t)),
+      "daily_entries":float(pd.Series(1,index=ts).resample("1D").sum().mean()),"weekly_entries":float(pd.Series(1,index=ts).resample("W").sum().mean()),
+      "monthly_entries":float(pd.Series(1,index=ts).resample("ME").sum().mean()),"trades_per_week":float(pd.Series(1,index=ts).resample("W").sum().mean()),
+      "avg_lots":float(t.qty.mean()) if "qty" in t else None,"daily_pnl":float(daily.mean()),"weekly_pnl":float(weekly.mean()),"monthly_pnl":float(monthly.mean()),
+      "green_months":int((monthly>0).sum()),"max_consecutive_losses":best,"cost_pct":100*total_cost/wins if wins>0 else None,
+      "mae":float(t.mae.mean()) if "mae" in t else None,"mfe":float(t.mfe.mean()) if "mfe" in t else None,"expectancy":float(p.mean()),
+      "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
+
+def wfa(trades,folds=4):
+    n=len(trades);step=n//folds
+    if n<folds*2:return {"status":"INSUFFICIENT","folds":[]}
+    return {"status":"COMPLETE","folds":[{"train_n":i*step,"validation_n":len(trades[i*step:min((i+1)*step,n)]),"validation_net":sum(x["pnl"] for x in trades[i*step:min((i+1)*step,n)])} for i in range(1,folds)]}
+
+def oos(trades,f=.2):
+    cut=max(1,int(len(trades)*(1-f)));x=trades[cut:];return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"n":len(x),"net":sum(z["pnl"] for z in x)}
+
+def mc(trades,runs=1000,seed=310421):
+    p=np.array([x["pnl"] for x in trades],float)
+    if not len(p):return {"status":"INSUFFICIENT"}
+    rng=np.random.default_rng(seed);final=[];dds=[]
+    for _ in range(runs):
+        s=rng.permutation(p);eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
+    return {"status":"COMPLETE","runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
+
+def dashboard(run,path):
+    import matplotlib.pyplot as plt
+    e=pd.DataFrame(run["equity"]);t=pd.DataFrame(run["trades"]);m=run["metrics"];fig=plt.figure(figsize=(14,9));gs=fig.add_gridspec(3,2,height_ratios=[2,1,1.2])
+    ax=fig.add_subplot(gs[0,:]);ax.plot(pd.to_datetime(e.time),e.equity);ax.set_title("QUANTIS | "+run["symbol"]+" | Net P&L $%.2f | Green Months %s"%(m["net_pnl"],m["green_months"]))
+    d=pd.Series(t.pnl.values,index=pd.to_datetime(t.exit_time,utc=True)).resample("1D").sum();a=fig.add_subplot(gs[1,0]);a.bar(d.index,d.values);a.set_title("DAILY P&L")
+    eq=e.equity.astype(float).to_numpy();dd=(np.maximum.accumulate(eq)-eq)/np.maximum.accumulate(eq);a=fig.add_subplot(gs[1,1]);a.plot(pd.to_datetime(e.time),dd*100);a.set_title("DRAWDOWN %")
+    a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae","mfe","expectancy","cvar"]
+    a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
+
+def finalize(run,out_dir):
+    out=Path(out_dir);out.mkdir(parents=True,exist_ok=True);run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"]);run["oos"]=oos(run["trades"]);run["monte_carlo"]=mc(run["trades"])
+    bad=any(run[x]["status"]!="COMPLETE" for x in ("wfa","oos","monte_carlo"));run["evaluation"]={"decision":"HOLD" if bad else "PASS","reasons":["validation_incomplete"] if bad else []}
+    dashboard(run,out/"dashboard.png");(out/"evaluation.json").write_text(json.dumps(run,indent=2,default=str),encoding="utf-8");return run
