@@ -1,12 +1,8 @@
-"""QUANTIS source-to-backtest orchestration layer.
-
-Source code is the user-facing input. QUANTIS analyzes source and builds Strategy IR.
-NautilusTrader is the primary execution/backtest engine. quantis_bt.py remains a
-reference/fallback engine for differential validation.
-"""
+"""QUANTIS source-to-backtest orchestration layer."""
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import re, json
+from mql_parser import parse_mql_file
 
 @dataclass
 class StrategyIR:
@@ -18,31 +14,30 @@ class StrategyIR:
     parameters: dict
     unsupported: list
     conversion_fidelity: float
+    parser_details: dict | None = None
 
 def analyze_source(path: str) -> StrategyIR:
-    p=Path(path); text=p.read_text(encoding="utf-8",errors="ignore")
-    ext=p.suffix.lower()
-    st={".mq5":"mql5",".mq4":"mql4",".pine":"pine",".py":"python"}.get(ext,"unknown")
+    p=Path(path); ext=p.suffix.lower()
+    if ext in (".mq5",".mq4"):
+        pr=parse_mql_file(path)
+        params={x.name:{"type":x.type,"default":x.default,"group":x.group} for x in pr.inputs}
+        # Parser fidelity here means front-end coverage, not strategy conversion fidelity.
+        fidelity=max(0.0,100.0-15.0*len(pr.unsupported)-2.0*len(pr.warnings))
+        return StrategyIR(pr.source_type,pr.symbols,pr.timeframes,
+            sorted({x.api for x in pr.indicators}),sorted({x.api for x in pr.orders}),
+            params,pr.unsupported,fidelity,pr.dict())
+    text=p.read_text(encoding="utf-8",errors="ignore")
+    st={".pine":"pine",".py":"python"}.get(ext,"unknown")
     symbols=sorted(set(re.findall(r'\b(?:XAUUSD|USDJPY|EURUSD|GBPUSD|BTCUSD|US30|NQ|GC)\b',text,re.I)))
-    tfs=sorted(set(re.findall(r'\b(?:PERIOD_)?(M1|M5|M15|M30|H1|H4|D1|W1)\b',text,re.I)))
-    inds=sorted(set(re.findall(r'\b(iMA|iATR|iRSI|iMACD|iBands|EMA|SMA|ATR|RSI|MACD|VWAP)\b',text,re.I)))
-    apis=sorted(set(re.findall(r'\b(BuyLimit|SellLimit|BuyStop|SellStop|Buy|Sell|PositionClose|OrderSend)\b',text)))
-    unsupported=[]
-    for token in ("WebRequest","import ","#import","DLL","Socket"):
-        if token in text: unsupported.append(token.strip())
-    # Conservative: unsupported external dependencies reduce automatic-conversion trust.
-    fidelity=max(0.0,100.0-15.0*len(unsupported))
-    return StrategyIR(st,symbols,tfs,inds,apis,{},unsupported,fidelity)
+    tfs=sorted(set(re.findall(r'\b(M1|M5|M15|M30|H1|H4|D1|W1)\b',text,re.I)))
+    return StrategyIR(st,symbols,tfs,[],[],{},["semantic_parser_not_implemented"],0.0,None)
 
 def source_pipeline(path: str, data_registry=None, costs=None, validation=None):
     ir=analyze_source(path)
     return {
       "status":"ANALYZED_NOT_BACKTESTED",
-      "source":path,
-      "ir":asdict(ir),
-      "data_resolution":"PENDING",
-      "primary_engine":"NautilusTrader",
-      "reference_engine":"quantis_bt",
+      "source":path,"ir":asdict(ir),"data_resolution":"PENDING",
+      "primary_engine":"NautilusTrader","reference_engine":"quantis_bt",
       "cost_model":costs or {},
       "validation_plan":validation or {"wfa":True,"oos":True,"monte_carlo":True},
       "warning":"No PASS/HOLD/REJECT is valid until data resolution, Nautilus execution, costs, WFA/OOS and Monte Carlo complete."
@@ -50,7 +45,5 @@ def source_pipeline(path: str, data_registry=None, costs=None, validation=None):
 
 if __name__=="__main__":
     import argparse
-    ap=argparse.ArgumentParser()
-    ap.add_argument("source")
-    args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument("source");args=ap.parse_args()
     print(json.dumps(source_pipeline(args.source),indent=2,ensure_ascii=False))
