@@ -12,7 +12,7 @@ def _binding(values, runtime_name):
     if vals:return vals
     return [runtime_name]
 
-def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M1"):
+def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M1", units_per_lot=None):
     is_gdh=not validate_gold_dip_harvest_ir(ir)
     sem=validate_semantics(ir)
     if not is_gdh and not sem.ready:
@@ -24,6 +24,8 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
     normtf=timeframe.upper().replace("PERIOD_","")
     if normtf not in [x.upper().replace("PERIOD_","") for x in tfs]:
         raise RuntimeContractError("runtime_timeframe_not_allowed")
+    if is_gdh and (units_per_lot is None or float(units_per_lot)<=0):
+        raise RuntimeContractError("units_per_lot_required_for_mql_volume")
     sha=hashlib.sha256(strategy_source.encode()).hexdigest()
     return {
       "schema":"quantis-runtime-contract/0.1","status":"READY_FOR_RAW_BIDASK_RUNTIME",
@@ -33,13 +35,14 @@ def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="
       "compiler_profile":"GOLD_DIP_HARVEST_V1" if is_gdh else sem.compiler_profile,
       "chronology":"QUOTE_TICK_CAUSAL_M5" if is_gdh else sem.chronology,
       "bid_ask_policy":"BUY@ASK via market order; basket close at BID" if is_gdh else sem.bid_ask_policy,
+      "units_per_lot":float(units_per_lot) if units_per_lot is not None else None,
       "fail_closed":True
     }
 
-def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M1"):
+def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M1",units_per_lot=None):
     from pathlib import Path
     p=Path(out_dir);p.mkdir(parents=True,exist_ok=True)
-    contract=build_runtime_contract(ir,strategy_source,symbol,timeframe)
+    contract=build_runtime_contract(ir,strategy_source,symbol,timeframe,units_per_lot)
     (p/"generated_strategy.py").write_text(strategy_source,encoding="utf-8")
     (p/"runtime_contract.json").write_text(json.dumps(contract,indent=2),encoding="utf-8")
     (p/"strategy_ir.json").write_text(json.dumps(ir.dict(),indent=2),encoding="utf-8")
