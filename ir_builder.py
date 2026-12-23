@@ -63,8 +63,10 @@ def _function_semantics(raw_source,p):
         f=by_name[name]
         function_irs.append(FunctionIR(f.return_type,f.name,f.params,list(f.param_modes),body,calls))
     return function_irs,graph
-\ndef build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
-    cf=extract_control_flow(raw_source) if raw_source is not None else None\n    function_irs,helper_graph=_function_semantics(raw_source,p)
+
+def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
+    cf=extract_control_flow(raw_source) if raw_source is not None else None
+    function_irs,helper_graph=_function_semantics(raw_source,p)
     indicators=[]
     for n,x in enumerate(p.indicators):
         sym,tf=_sym_tf(x.args)
