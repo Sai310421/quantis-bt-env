@@ -21,3 +21,16 @@ def test_runtime_contract_is_raw_bidask_fail_closed():
 def test_wrong_literal_symbol_blocks():
     ir=approved_ir();ir.symbols=["USDJPY"];src=generate_nautilus_source(ir)
     with pytest.raises(RuntimeContractError):build_runtime_contract(ir,src,"XAUUSD","M1")
+
+
+def test_gdh_requires_explicit_units_per_lot():
+    from gold_dip_harvest_lowering import generate_gold_dip_harvest_source
+    src='''int Survey(double &lowest,double &profit){ for(int i=0;i<PositionsTotal();i++){ PositionGetTicket(i); } return 0; }
+void CloseAll(){ for(int i=0;i<PositionsTotal();i++){ if(PositionSelectByTicket(PositionGetTicket(i))) PositionClose(i); } }
+void OnTick(){ double a[2]; CopyBuffer(h1,0,1,2,a); CopyBuffer(h2,0,1,2,a); CopyBuffer(h3,0,1,2,a); SymbolInfoDouble(_Symbol,SYMBOL_ASK); AccountInfoDouble(ACCOUNT_EQUITY); iTime(_Symbol,_Period,0); double l=0,p=0; Survey(l,p); if(p>0) CloseAll(); trade.Buy(0.01,_Symbol); }'''
+    ir=build_strategy_ir(parse_mql_text(src),src);ir.blockers.append("path_sensitive_early_return:OnTick")
+    generated=generate_gold_dip_harvest_source(ir)
+    with pytest.raises(RuntimeContractError,match="units_per_lot_required"):
+        build_runtime_contract(ir,generated,"XAUUSD","M5")
+    x=build_runtime_contract(ir,generated,"XAUUSD","M5",units_per_lot=100.0)
+    assert x["units_per_lot"]==100.0 and x["compiler_profile"]=="GOLD_DIP_HARVEST_V1"
