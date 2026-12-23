@@ -6,11 +6,14 @@ import json
 from mql_parser import parse_mql_file
 from ir_builder import build_strategy_ir
 from strategy_ir import StrategyIR
+from pine_ir_builder import build_pine_strategy_ir
 
 def analyze_source(path:str)->StrategyIR:
     p=Path(path)
+    if p.suffix.lower()==".pine":
+        return build_pine_strategy_ir(p.read_text(encoding="utf-8",errors="ignore"))
     if p.suffix.lower() not in (".mq5",".mq4"):
-        ir=StrategyIR(source_type={".py":"python",".pine":"pine"}.get(p.suffix.lower(),"unknown"))
+        ir=StrategyIR(source_type={".py":"python"}.get(p.suffix.lower(),"unknown"))
         ir.unsupported=["semantic_parser_not_implemented"]
         ir.blockers=["semantic_parser_not_implemented"]
         ir.conversion_status="BLOCKED"
