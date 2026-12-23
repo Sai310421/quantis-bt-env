@@ -64,11 +64,17 @@ void OnTick() {
     assert ir.orders[0].event=="OnTick"
     assert ir.raw_source==src
 
-def test_ir_fail_closed_when_copybuffer_control_flow_cannot_be_preserved():
+def test_ir_preserves_deterministic_unbraced_single_statement():
     src='void OnTick(){ if(true) CopyBuffer(h,0,1,3,a); }'
     ir=build_strategy_ir(parse_mql_text(src),src)
+    assert ir.state.copy_buffers
+    assert ir.state.copy_buffers[0]["guards"]==["true"]
+
+def test_ir_fail_closed_when_unbraced_statement_has_no_terminator():
+    src='void OnTick(){ if(true) CopyBuffer(h,0,1,3,a) }'
+    ir=build_strategy_ir(parse_mql_text(src),src)
     assert ir.conversion_status=="BLOCKED"
-    assert "copybuffer_control_flow_unresolved" in ir.blockers or any("unbraced_control_flow" in x for x in ir.blockers)
+    assert any("unresolved_unbraced_control_flow" in x for x in ir.blockers) or "copybuffer_control_flow_unresolved" in ir.blockers
 
 
 def test_ir_preserves_helper_call_graph_and_exact_bodies():
