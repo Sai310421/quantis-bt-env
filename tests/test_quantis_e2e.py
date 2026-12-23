@@ -9,3 +9,8 @@ def test_validation_contract():
  t,e=sample();assert wfa(t)['status']=='COMPLETE';assert oos(t)['status']=='COMPLETE';assert mc(t,20)['status']=='COMPLETE'
 def test_dashboard_and_json(tmp_path):
  t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2};finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists()
+
+def test_exness_cost_profile_ready():
+    from cost_model import CostModel,validate_cost_model,trade_cost
+    v=validate_cost_model(CostModel());assert v["ready"];assert v["net_commission_per_lot_side"]==10.0
+    x=trade_cost(1.0);assert x["net"]==20.0
