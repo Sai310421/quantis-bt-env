@@ -17,11 +17,14 @@ def test_gdh_shape_contract():
     code=generate_gold_dip_harvest_source(ir)
     assert "subscribe_quote_ticks" in code
     assert "bucket=(sec//300)*300" in code
-    assert "_rsi(c[:-1]" in code and "_atr(h[:-1]" in code
+    assert "_rsi(c,self.rp)" in code and "_rsi(c[:-1],self.rp)" in code and "_atr(h,l,c,self.ap)" in code
     assert "self.cache.positions_open(strategy_id=self.id)" in code
     assert "OrderSide.BUY" in code and "self.close_position" in code
     assert "def on_order_filled" in code and "trade_audit" in code
     assert 'commission=q*2*12.0' in code and '"mae":self._basket["mae"]' in code and '"mfe":self._basket["mfe"]' in code
+    assert 'self.lot*contract_size' in code and 'qty=units/contract_size' in code
+    assert 'mql_lot_to_nautilus_quantity_contract_size_missing' in code
+    assert 'c[-self.ma:]' in code
 
 def test_adapter_selects_gdh_profile():
     out=build_nautilus_strategy(sample())
