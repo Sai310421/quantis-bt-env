@@ -15,6 +15,7 @@ on:
       - 'registered_data.py'
       - 'cost_model.py'
       - 'quantis_e2e.py'
+      - 'quantis_compile.py'
       - 'acceptance_contract.json'
       - 'tools/phase_gate_audit.py'
       - 'tests/**'
@@ -34,7 +35,7 @@ jobs:
       - run: python -m pip install numpy pandas matplotlib pytest
       - name: Static and regression gates
         run: |
-          python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py tools/phase_gate_audit.py
+          python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
           python tools/phase_gate_audit.py
           python -m pytest -q
           python - <<'PY'
