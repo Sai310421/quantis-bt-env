@@ -1,0 +1,40 @@
+"""Phase 4 execution contract for the existing xauusd-data Raw Bid/Ask runtime."""
+from dataclasses import dataclass,asdict
+from existing_nautilus_runtime import RUNTIME
+from semantic_compiler import validate_semantics
+import hashlib,json
+
+class RuntimeContractError(RuntimeError): pass
+
+def _binding(values, runtime_name):
+    vals=[x for x in values if x not in ("_Symbol","_Period","PERIOD_CURRENT")]
+    if vals:return vals
+    return [runtime_name]
+
+def build_runtime_contract(ir, strategy_source:str, symbol="XAUUSD", timeframe="M1"):
+    sem=validate_semantics(ir)
+    if not sem.ready: raise RuntimeContractError("semantic_gate:"+",".join(sem.blockers))
+    symbols=_binding(ir.symbols,symbol)
+    tfs=_binding(ir.timeframes,timeframe)
+    if symbol.upper() not in [x.upper().replace('"',"") for x in symbols]:
+        raise RuntimeContractError("runtime_symbol_not_allowed")
+    normtf=timeframe.upper().replace("PERIOD_","")
+    if normtf not in [x.upper().replace("PERIOD_","") for x in tfs]:
+        raise RuntimeContractError("runtime_timeframe_not_allowed")
+    sha=hashlib.sha256(strategy_source.encode()).hexdigest()
+    return {
+      "schema":"quantis-runtime-contract/0.1","status":"READY_FOR_RAW_BIDASK_RUNTIME",
+      "runtime":asdict(RUNTIME),"symbol":symbol.upper(),"timeframe":normtf,
+      "data":{"kind":"RAW_BIDASK","nautilus_type":"QuoteTick","ohlc_fallback":False},
+      "strategy_sha256":sha,"chronology":sem.chronology,"bid_ask_policy":sem.bid_ask_policy,
+      "fail_closed":True
+    }
+
+def write_bundle(ir,strategy_source,out_dir,symbol="XAUUSD",timeframe="M1"):
+    from pathlib import Path
+    p=Path(out_dir);p.mkdir(parents=True,exist_ok=True)
+    contract=build_runtime_contract(ir,strategy_source,symbol,timeframe)
+    (p/"generated_strategy.py").write_text(strategy_source,encoding="utf-8")
+    (p/"runtime_contract.json").write_text(json.dumps(contract,indent=2),encoding="utf-8")
+    (p/"strategy_ir.json").write_text(json.dumps(ir.dict(),indent=2),encoding="utf-8")
+    return contract
