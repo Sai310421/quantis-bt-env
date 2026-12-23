@@ -42,3 +42,19 @@ if barstate.isconfirmed
     strategy.entry("L",strategy.long)
 ''')
     assert "pine_series_lowering_pending" in validate_semantics(x).blockers
+
+def test_helper_call_multiline_raw_source_blocks():
+    src="""int Survey(){
+ return PositionsTotal();
+}
+void OnTick(){
+ if(Survey()==0){ trade.Buy(1); }
+}"""
+    r=validate_semantics(approve(ir(src,True)))
+    assert "helper_call_lowering_pending" in r.blockers
+
+def test_declared_but_uncalled_helper_does_not_add_helper_blocker():
+    src="""int Helper(){ return 1; }
+void OnTick(){ trade.Buy(1); }"""
+    r=validate_semantics(approve(ir(src,True)))
+    assert "helper_call_lowering_pending" not in r.blockers
