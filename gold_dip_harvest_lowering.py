@@ -57,7 +57,7 @@ class GeneratedStrategy(Strategy):
         self.ap=int(p.get("ATRPeriod",108));self.am=float(p.get("ATRMult",2.5))
         self.maxp=int(p.get("MaxPositions",200));self.growth=float(p.get("GrowthFactor",1.15))
         self.ma=int(p.get("MAPeriod",288));self.lot=float(p.get("Lots",0.01))
-        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None
+        self.bars=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
@@ -66,9 +66,20 @@ class GeneratedStrategy(Strategy):
         return list(self.cache.positions_open(strategy_id=self.id))
     def on_order_filled(self,event):
         self.audit["fills"]+=1
-        px=_f(event.last_px);qty=_f(event.last_qty)
-        if self._basket is None:self._basket={"entry_ts":int(event.ts_event),"entries":[],"mae":0.0,"mfe":0.0}
-        self._basket["entries"].append({"price":px,"qty":qty,"ts":int(event.ts_event)})
+        px=_f(event.last_px);qty=_f(event.last_qty);ts=int(event.ts_event)
+        if self._closing and self._basket:
+            q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
+            self._basket["closed_qty"]=self._basket.get("closed_qty",0.0)+qty
+            self._basket["exit_notional"]=self._basket.get("exit_notional",0.0)+px*qty
+            if self._basket["closed_qty"]+1e-12>=q:
+                exit_px=self._basket["exit_notional"]/self._basket["closed_qty"];gross=(exit_px-avg)*q*100.0;commission=q*2*12.0
+                self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":ts,"entry":avg,"exit":exit_px,"qty":q,
+                  "gross_pnl":gross,"commission":commission,"slippage":None,"swap":0.0,"pnl":gross-commission,
+                  "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
+                self._basket=None;self._closing=False
+            return
+        if self._basket is None:self._basket={"entry_ts":ts,"entries":[],"mae":0.0,"mfe":0.0}
+        self._basket["entries"].append({"price":px,"qty":qty,"ts":ts})
     def _mark_audit(self,bid):
         if not self._basket or not self._basket["entries"]:return
         q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
@@ -81,13 +92,7 @@ class GeneratedStrategy(Strategy):
         return len(ps),min(opens) if opens else 0.0,pnl
     def _close_all(self):
         ps=self._positions();self.audit["basket_closes"]+=1 if ps else 0
-        if ps and self._basket:
-            q=sum(x["qty"] for x in self._basket["entries"]);avg=sum(x["price"]*x["qty"] for x in self._basket["entries"])/q
-            gross=(self.last_bid-avg)*q*100.0;commission=q*2*12.0
-            self.trade_audit.append({"entry_time":self._basket["entry_ts"],"exit_time":int(self.clock.timestamp_ns()),"entry":avg,"exit":self.last_bid,"qty":q,
-              "gross_pnl":gross,"commission":commission,"slippage":0.0,"swap":0.0,"pnl":gross-commission,
-              "mae":self._basket["mae"],"mfe":self._basket["mfe"]})
-            self._basket=None
+        if ps:self._closing=True
         for p in ps:self.close_position(p)
     def _closed_bar(self,bid,ask):
         c=[x[3] for x in self.bars];h=[x[1] for x in self.bars];l=[x[2] for x in self.bars]
