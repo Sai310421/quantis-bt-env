@@ -137,7 +137,7 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
         params=m.group(3).strip()
         modes=[]
         for p in split_args(params):
-            modes.append("ref" if re.search(r'(^|\\s)&\\s*[A-Za-z_]\\w*',p) else "value")
+            modes.append("ref" if re.search(r'(^|\s)&\s*[A-Za-z_]\w*',p) else "value")
         r.functions.append(FunctionDecl(m.group(1),m.group(2),params,modes))
     r.events=sorted({f.name for f in r.functions if f.name in EVENTS})
     # Global declarations are semantic state. Function-local declarations are intentionally left to the AST/IR stage.
@@ -157,16 +157,16 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
             i+=1
     chars=list(masked)
     for a,b in spans:
-        for i in range(a,b): chars[i]="\\n" if chars[i]=="\\n" else " "
+        for i in range(a,b): chars[i]="\n" if chars[i]=="\n" else " "
     globals_text="".join(chars)
-    vpat=re.compile(r'(?m)^\\s*(?!input\\b|enum\\b|#)(const\\s+)?([A-Za-z_]\\w*(?:\\s*::\\s*[A-Za-z_]\\w*)?)\\s+([A-Za-z_]\\w*)\\s*(\\[\\s*\\])?\\s*(?:=\\s*([^;]+))?;')
+    vpat=re.compile(r'(?m)^\s*(?!input\b|enum\b|#)(const\s+)?([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)?)\s+([A-Za-z_]\w*)\s*(\[\s*\])?\s*(?:=\s*([^;]+))?;')
     for m in vpat.finditer(globals_text):
         r.variables.append(VariableDecl("global",m.group(2).replace(" ",""),m.group(3),(m.group(5) or "").strip() or None,bool(m.group(4))))
     r.copy_buffer_calls=[args for _,api,args,_ in _calls(text,{"CopyBuffer"})]
-    r.control_constructs={k:len(re.findall(r'\\b'+k+r'\\s*\\(',text)) for k in ("if","for","while","switch")}
-    r.control_constructs["ternary"]=len(re.findall(r'\\?[^:;{}]+:',text))
-    r.timeframes=sorted(set(re.findall(r'\\bPERIOD_(M1|M2|M3|M4|M5|M6|M10|M12|M15|M20|M30|H1|H2|H3|H4|H6|H8|H12|D1|W1|MN1)\\b',text)))
-    if re.search(r'\\b(?:_Period|PERIOD_CURRENT)\\b',text): r.timeframes.append("_Period")
+    r.control_constructs={k:len(re.findall(r'\b'+k+r'\s*\(',text)) for k in ("if","for","while","switch")}
+    r.control_constructs["ternary"]=len(re.findall(r'\?[^:;{}]+:',text))
+    r.timeframes=sorted(set(re.findall(r'\bPERIOD_(M1|M2|M3|M4|M5|M6|M10|M12|M15|M20|M30|H1|H2|H3|H4|H6|H8|H12|D1|W1|MN1)\b',text)))
+    if re.search(r'\b(?:_Period|PERIOD_CURRENT)\b',text): r.timeframes.append("_Period")
     r.timeframes=sorted(set(r.timeframes))
     syms=set()
     for q in re.findall(r'"([^"\n]{2,40})"',text):
