@@ -132,13 +132,13 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     r.order_management_apis=sorted({api for _,api,_,_ in _calls(text,ORDER_MGMT)})
     r.runtime_apis=sorted({api for _,api,_,_ in _calls(text,RUNTIME_APIS)})
     # Function declarations; excludes control statements through return-type requirement.
-    fp=re.compile(r'(?m)^\s*(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
+    fp=re.compile(r'(?<![A-Za-z0-9_])(?:void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\\w*)\\s+([A-Za-z_]\\w*)\\s*\\(([^;{}]*)\\)\\s*\\{')
     for m in fp.finditer(text):
-        params=m.group(3).strip()
+        params=m.group(2).strip()
         modes=[]
         for p in split_args(params):
             modes.append("ref" if re.search(r'(^|\s)&\s*[A-Za-z_]\w*',p) else "value")
-        r.functions.append(FunctionDecl(m.group(1),m.group(2),params,modes))
+        head=m.group(0)[:m.group(0).find(m.group(1))].strip(); return_type=head.split()[0] if head else 'unknown'; r.functions.append(FunctionDecl(return_type,m.group(1),params,modes))
     r.events=sorted({f.name for f in r.functions if f.name in EVENTS})
     # Global declarations are semantic state. Function-local declarations are intentionally left to the AST/IR stage.
     masked=text
