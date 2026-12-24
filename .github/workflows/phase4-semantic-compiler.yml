@@ -2,6 +2,7 @@ name: Phase 4 Semantic Compiler Acceptance
 on:
   push:
     paths:
+      - 'mql_parser.py'
       - 'semantic_compiler.py'
       - 'gold_dip_harvest_lowering.py'
       - 'nautilus_adapter.py'
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: python -m pip install pytest
-      - run: python -m py_compile semantic_compiler.py gold_dip_harvest_lowering.py nautilus_adapter.py runtime_bridge.py
+      - run: python -m py_compile mql_parser.py semantic_compiler.py gold_dip_harvest_lowering.py nautilus_adapter.py runtime_bridge.py
       - name: Generated GDH syntax smoke
         run: python -m pytest -q tests/test_gold_dip_harvest_lowering.py
       - run: python -m pytest -q tests/test_semantic_compiler.py tests/test_gold_dip_harvest_lowering.py tests/test_runtime_bridge.py
