@@ -13,7 +13,9 @@ REQUIRED_INPUTS={"Inp_Lots","Inp_Magic","Inp_RsiPeriod","Inp_RsiBuyLevel","Inp_A
 def validate_gold_dip_harvest_ir(ir):
     b=[];
     names={x.name for x in ir.parameters}
-    if not REQUIRED_INPUTS.issubset(names):b.append("gdh_required_inputs_missing") fn={x.name:x for x in ir.lifecycle.functions}
+    if not REQUIRED_INPUTS.issubset(names):
+        b.append("gdh_required_inputs_missing")
+    fn={x.name:x for x in ir.lifecycle.functions}
     edges={(x.get("caller"),x.get("callee")) for x in ir.state.helper_call_graph}
     if "Survey" not in fn or fn["Survey"].param_modes!=["ref","ref"]:b.append("gdh_survey_signature")
     if "CloseAll" not in fn:b.append("gdh_closeall_missing")
@@ -62,12 +64,13 @@ class GeneratedStrategy(Strategy):
         super().__init__(config);p=params or {}
         self.rp=int(p.get("Inp_RsiPeriod",p.get("RSIPeriod",5)));self.rl=float(p.get("Inp_RsiBuyLevel",p.get("RSILow",24.0)))
         self.ap=int(p.get("Inp_AtrPeriod",p.get("ATRPeriod",108)));self.am=float(p.get("Inp_AtrMulti",p.get("ATRMult",2.5)))
-        self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200))));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15)))
-        self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288))));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01))))
+        self.maxp=int(p.get("Inp_MaxPos",p.get("MaxPositions",200)));self.growth=float(p.get("Inp_SpacingGrowth",p.get("GrowthFactor",1.15)))
+        self.ma=int(p.get("Inp_TrendMaBars",p.get("MAPeriod",288)));self.lot=float(p.get("Inp_Lots",p.get("Lots",0.01)))
         self.first_mult=float(p.get("Inp_FirstLotMult",1.0));self.close_positive=bool(p.get("Inp_CloseOnTotalPositive",True))
+        self.balance=float(config.starting_balance);self.leverage=float(config.leverage)
         self.max_loss_money=float(p.get("Inp_MaxLossMoney",0.0));self.max_loss_pct=float(p.get("Inp_MaxLossPct",0.0));self.capital=float(p.get("Inp_Capital",0.0)) or self.balance
         self.min_margin_level=float(p.get("Inp_MinMarginLevel",200.0));self.max_spread_pips=float(p.get("Inp_MaxSpreadPips",50.0))
-        self.balance=float(config.starting_balance);self.leverage=float(config.leverage);self.bars=[];self.equity_audit=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
+        self.bars=[];self.equity_audit=[];self.cur=None;self.last_bid=None;self.last_ask=None;self.audit={"ticks":0,"orders_submitted":0,"basket_closes":0,"fills":0};self.trade_audit=[];self._basket=None;self._closing=False;self._expected_entries=[];self._expected_exit=None
     def on_start(self):
         self.instrument=self.cache.instrument(self.config.instrument_id)
         if self.instrument is None:raise RuntimeError("instrument_not_found")
