@@ -35,6 +35,7 @@ def resolve_registered(symbol,timeframe,require_bidask=True):
     if require_bidask and d.kind!="RAW_BIDASK":
         raise RuntimeError("raw_bidask_required")
     return {"repository":d.repository,"symbol":d.symbol,"timeframe":str(timeframe).upper().replace("PERIOD_",""),
+            "catalog_certification":"UNVERIFIED_UNTIL_LOCAL_MANIFEST_AUDIT",
             "kind":d.kind,"engine":d.engine,"version":d.version,"chunks":list(d.chunks),
             "cache_prefix":d.cache_prefix,"units_per_lot":d.units_per_lot,"ohlc_fallback":False}
 
