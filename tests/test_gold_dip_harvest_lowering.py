@@ -28,7 +28,7 @@ def test_gdh_shape_contract():
     assert "def on_order_filled" in code and "trade_audit" in code
     assert 'gross=(exit_px-avg)*q*units_per_lot' in code and 'commission=q*2*12.0' in code and '"mae_price":self._basket["mae"]' in code and '"mfe_price":self._basket["mfe"]' in code and '"excursion_unit":"PRICE"' in code
     assert 'units_per_lot: float' in code
-    assert 'self.lot*units_per_lot' in code and 'qty=units/units_per_lot' in code
+    assert 'lots*units_per_lot' in code and 'qty=units/units_per_lot' in code
     assert 'mql_lot_to_nautilus_quantity_units_per_lot_missing' in code
     assert 'c[-self.ma:]' in code
 
@@ -40,6 +40,6 @@ def test_adapter_selects_gdh_profile():
 
 
 def test_generated_gdh_source_is_python_syntax_valid():
-    ir=_ir()
+    ir=sample()
     generated=generate_gold_dip_harvest_source(ir)
     compile(generated,"generated_strategy.py","exec")
