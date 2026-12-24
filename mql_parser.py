@@ -115,8 +115,14 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
             if re.match(r'^[A-Za-z_]\w*$',name): members.append(name)
         r.enums.append(EnumDecl(m.group(1),members))
     group=None
-    for stmt in re.finditer(r'(?<![A-Za-z0-9_])(?:input\s+group\s+"[^"]*"|input\s+[^;]+;)',text):
-        s=stmt.group(0).strip()
+    # Skip quoted tokens before looking for declarations; a literal containing
+    # "input int ..." is not itself an MQL declaration. Keep quoted defaults.
+    quoted = r'(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')'
+    input_decl = r'\binput\s+(?:group\s+"(?:\\.|[^"\\])*"|(?:' + quoted + r'|[^;\'"])+;)'
+    for stmt in re.finditer(quoted + r'|(?P<decl>' + input_decl + r')', text):
+        if stmt.group("decl") is None:
+            continue
+        s=stmt.group("decl").strip()
         gm=re.match(r'input\s+group\s+"([^"]*)"',s)
         if gm: group=gm.group(1); continue
         im=re.match(r'input\s+([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)?)\s+([A-Za-z_]\w*)\s*(?:=\s*(.*?))?\s*;$',s)

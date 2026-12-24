@@ -43,3 +43,33 @@ def test_generated_gdh_source_is_python_syntax_valid():
     ir=sample()
     generated=generate_gold_dip_harvest_source(ir)
     compile(generated,"generated_strategy.py","exec")
+
+
+def test_generated_gdh_constructor_initializes_capital_and_parameters():
+    # Exercise the generated constructor itself without importing Nautilus:
+    # the test CI has no trading runtime and must not submit any orders.
+    import ast
+    from types import SimpleNamespace
+
+    module = ast.parse(generate_gold_dip_harvest_source(sample()))
+    strategy = next(node for node in module.body
+                    if isinstance(node, ast.ClassDef) and node.name == "GeneratedStrategy")
+    init = next(node for node in strategy.body
+                if isinstance(node, ast.FunctionDef) and node.name == "__init__")
+    strategy.body = [init]
+
+    class Strategy:
+        def __init__(self, config):
+            self.config = config
+
+    namespace = {"Strategy": Strategy}
+    exec(compile(ast.Module(body=[strategy], type_ignores=[]),
+                 "generated_constructor.py", "exec"), namespace)
+    generated = namespace["GeneratedStrategy"]
+    config = SimpleNamespace(starting_balance=1234.0, leverage=2000.0)
+    instance = generated(config)
+    assert instance.capital == instance.balance == 1234.0
+    assert instance.maxp == 200 and instance.ma == 288 and instance.lot == 0.01
+    custom = generated(config, {"Inp_Capital": 900, "Inp_MaxPos": 5,
+                                "Inp_TrendMaBars": 20, "Inp_Lots": 0.1})
+    assert (custom.capital, custom.maxp, custom.ma, custom.lot) == (900.0, 5, 20, 0.1)

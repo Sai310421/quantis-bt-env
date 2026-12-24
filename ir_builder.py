@@ -83,14 +83,40 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
     if cf: blockers += cf.blockers
     if orders and not set(p.events)&{"OnTick","OnTimer","OnTrade","OnTradeTransaction"}:
         blockers.append("no_execution_event")
-    if not p.symbols: blockers.append("symbol_unresolved")
-    if not p.timeframes: blockers.append("timeframe_unresolved")
+    symbols=list(p.symbols)
+    timeframes=list(p.timeframes)
+    # CTrade Buy/Sell and pending orders default an omitted symbol to the
+    # chart instrument. Only infer this for known signatures, never for a
+    # dynamic symbol expression or an unresolved indicator dependency.
+    chart_order_symbol_index={"Buy":1,"Sell":1,"BuyLimit":2,"SellLimit":2,
+                              "BuyStop":2,"SellStop":2}
+    def order_symbol(order):
+        idx=chart_order_symbol_index.get(order.api)
+        if idx is None: return None
+        expr=order.args[idx].strip() if len(order.args)>idx else "_Symbol"
+        if expr in ("_Symbol", "NULL", '""'): return "_Symbol"
+        literal=re.fullmatch(r'"([A-Za-z0-9._/#-]+)"',expr)
+        return literal.group(1) if literal else None
+    if orders and "OnTick" in p.events and not p.indicators and not p.runtime_apis:
+        order_symbols=[order_symbol(order) for order in orders]
+        if all(x is not None for x in order_symbols):
+            unique=set(order_symbols)
+            if len(unique)==1:
+                # Order arguments are stronger evidence than incidental strings.
+                symbols=sorted(unique)
+                if not timeframes: timeframes=["_Period"]
+            else:
+                blockers.append("mixed_order_symbols_unresolved")
+        elif any(order.api in chart_order_symbol_index for order in orders):
+            blockers.append("order_symbol_expression_unresolved")
+    if not symbols: blockers.append("symbol_unresolved")
+    if not timeframes: blockers.append("timeframe_unresolved")
     warnings=list(p.warnings)
     structural=100.0-20.0*len(set(blockers))-2.0*len(warnings)
     fidelity=max(0.0,min(85.0,structural))
     status="BLOCKED" if blockers else "STRUCTURALLY_VALID"
     return StrategyIR(
-        source_type=p.source_type,symbols=list(p.symbols),timeframes=list(p.timeframes),
+        source_type=p.source_type,symbols=symbols,timeframes=timeframes,
         parameters=[ParameterIR(x.name,x.type,x.default,x.group) for x in p.inputs],
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,

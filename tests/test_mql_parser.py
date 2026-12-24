@@ -91,3 +91,11 @@ def test_order_management_and_timer_surface():
     assert "OrderSelect" in r.order_management_apis
     assert "OrderDelete" in r.order_management_apis
     assert r.control_constructs["for"]==1
+
+
+def test_same_line_inputs_and_quoted_text():
+    src = 'input group "Risk"; input int A=1; input string Note="input int Fake=2;"; input int B=3;'
+    r = parse_mql_text(src + ' void OnTick(){ Print("input int Ghost=99;"); }')
+    assert [x.name for x in r.inputs] == ["A", "Note", "B"]
+    assert r.inputs[1].default == '"input int Fake=2;"'
+    assert all(x.group == "Risk" for x in r.inputs)
