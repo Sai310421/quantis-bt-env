@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
+      - run: python -m pip install pytest
       - run: python -m py_compile semantic_compiler.py gold_dip_harvest_lowering.py nautilus_adapter.py runtime_bridge.py
       - name: Generated GDH syntax smoke
         run: python -m pytest -q tests/test_gold_dip_harvest_lowering.py
