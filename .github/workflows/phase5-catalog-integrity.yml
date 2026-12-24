@@ -6,6 +6,8 @@ on:
       - 'registered_data.py'
       - 'runtime_bridge.py'
       - 'tests/test_master_catalog_gate.py'
+      - 'tests/test_quantis_e2e.py'
+      - 'quantis_e2e.py'
       - '.github/workflows/phase5-catalog-integrity.yml'
   workflow_dispatch:
 jobs:
@@ -18,8 +20,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install test runtime
-        run: python -m pip install pytest
+        run: python -m pip install pytest numpy pandas matplotlib
       - name: Compile and test integrity gate
         run: |
-          python -m py_compile master_catalog_gate.py registered_data.py runtime_bridge.py
-          python -m pytest -q tests/test_master_catalog_gate.py
+          python -m py_compile master_catalog_gate.py registered_data.py runtime_bridge.py quantis_e2e.py
+          python -m pytest -q tests/test_master_catalog_gate.py tests/test_quantis_e2e.py
