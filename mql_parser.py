@@ -115,8 +115,8 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
             if re.match(r'^[A-Za-z_]\w*$',name): members.append(name)
         r.enums.append(EnumDecl(m.group(1),members))
     group=None
-    for stmt in re.finditer(r'(?m)^\s*(input\s+group\s+"[^"]*"|input\s+[^;]+;)',text):
-        s=stmt.group(1).strip()
+    for stmt in re.finditer(r'(?<![A-Za-z0-9_])(?:input\s+group\s+"[^"]*"|input\s+[^;]+;)',text):
+        s=stmt.group(0).strip()
         gm=re.match(r'input\s+group\s+"([^"]*)"',s)
         if gm: group=gm.group(1); continue
         im=re.match(r'input\s+([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)?)\s+([A-Za-z_]\w*)\s*(?:=\s*(.*?))?\s*;$',s)
