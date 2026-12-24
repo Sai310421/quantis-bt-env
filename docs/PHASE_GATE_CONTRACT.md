@@ -27,7 +27,8 @@ Any failure invalidates this phase and all downstream evidence. Apply the Ralph 
 | 6 Cost/account | spread, commission, simulated slippage, swap/funding, rebate policy | every cost has source/policy/unit; cashback excluded from performance; missing swap schedule BLOCKS affected runs |
 | 7 Validation | WFA, untouched OOS, Monte Carlo | real selection evidence and immutable OOS lock; no boolean-only proof; MC method/seed recorded |
 | 8 Metrics/dashboard | equity, metrics, decision and visual report | metrics derive from same run evidence; undefined ratios INF/null with reason; dashboard/run JSON share run_id |
-| 9 E2E | fresh source -> final evidence | all prior gates execute in one acceptance chain; new-defect count=0 on final full pass; only then EVIDENCE_COMPLETE |
+| 9 E2E | fresh source -> final evidence | all internal gates execute in one acceptance chain; new-defect count=0 on final full pass; only then EVIDENCE_COMPLETE for the internal pipeline |
+| Final external reconciliation | MT5 Strategy Tester comparison for production MQL | **Last operation only** after all internal stages; trade-by-trade variance evaluated before production-fidelity approval |
 
 ## Mandatory final-pass rule
 After the last discovered defect is fixed, rerun the entire accepted path from the earliest affected phase. Completion requires one full pass with **zero newly discovered defects**.
