@@ -77,20 +77,20 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
             f"ord{n+1}",x.api,SIDE.get(x.api),TYPE.get(x.api,"UNKNOWN"),
             list(x.args),x.receiver,list(cx.guards) if cx else [],
             cx.loop if cx else None,cx.event if cx else None))
-    blockers=list(p.unsupported)
+    # MQL OnTick orders without an explicit market/timeframe use the attached chart context.\n    # Preserve the binding as _Symbol/_Period; the runtime registry resolves it later.\n    implicit_chart=bool(orders) and "OnTick" in p.events\n    effective_symbols=list(p.symbols) or (["_Symbol"] if implicit_chart else [])\n    effective_timeframes=list(p.timeframes) or (["_Period"] if implicit_chart else [])\n    blockers=list(p.unsupported)
     if raw_source is not None and p.copy_buffer_calls and not (cf and cf.copy_buffers):
         blockers.append("copybuffer_control_flow_unresolved")
     if cf: blockers += cf.blockers
     if orders and not set(p.events)&{"OnTick","OnTimer","OnTrade","OnTradeTransaction"}:
         blockers.append("no_execution_event")
-    if not p.symbols: blockers.append("symbol_unresolved")
-    if not p.timeframes: blockers.append("timeframe_unresolved")
+    if not effective_symbols: blockers.append("symbol_unresolved")
+    if not effective_timeframes: blockers.append("timeframe_unresolved")
     warnings=list(p.warnings)
     structural=100.0-20.0*len(set(blockers))-2.0*len(warnings)
     fidelity=max(0.0,min(85.0,structural))
     status="BLOCKED" if blockers else "STRUCTURALLY_VALID"
     return StrategyIR(
-        source_type=p.source_type,symbols=list(p.symbols),timeframes=list(p.timeframes),
+        source_type=p.source_type,symbols=effective_symbols,timeframes=effective_timeframes,
         parameters=[ParameterIR(x.name,x.type,x.default,x.group) for x in p.inputs],
         enums=[{"name":x.name,"members":list(x.members)} for x in p.enums],
         indicators=indicators,orders=orders,
