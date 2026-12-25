@@ -22,3 +22,17 @@ def test_source_pipeline_can_prepare_runtime_from_source_only(tmp_path):
     assert out["status"]=="RUNTIME_BLOCKED"
     assert "unbounded_on_tick_order_requires_repeating_event_lowering" in out["blocker"]
     assert out["runtime_contract"] is None
+
+
+def test_source_api_refuses_noncanonical_gdh_profile_even_if_adapter_claims_match(tmp_path, monkeypatch):
+    import source_pipeline as pipeline
+    p=tmp_path/"mutated_gdh.mq5"
+    p.write_text("void OnTick(){ trade.Buy(1); }",encoding="utf-8")
+    monkeypatch.setattr(
+        pipeline,"build_nautilus_strategy",
+        lambda ir: {"profile":"GOLD_DIP_HARVEST_V1","source":"# stand-in"},
+    )
+    out=pipeline.source_pipeline(str(p),compile_runtime=True)
+    assert out["status"]=="RUNTIME_BLOCKED"
+    assert out["blocker"].startswith("CANONICAL_SOURCE_SHA_MISMATCH:")
+    assert out["runtime_contract"] is None
