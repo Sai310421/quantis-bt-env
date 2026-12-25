@@ -8,6 +8,16 @@ def ir(src,raw=False):
 def approve(x):
     x.blockers=[];x.conversion_status="STRUCTURALLY_VALID";x.symbols=["_Symbol"];x.timeframes=["_Period"];return x
 
+def test_unconditional_real_ontick_cannot_be_one_shot():
+    src='input double Lots=1; void OnTick(){ trade.Buy(Lots); }'
+    actual=approve(ir(src,True))
+    report=validate_semantics(actual)
+    assert not report.ready
+    assert "unbounded_on_tick_order_requires_repeating_event_lowering" in report.blockers
+    with pytest.raises(CompileError):
+        generate_nautilus_source(actual)
+
+
 def test_direct_market_compiles():
     x=approve(ir('input double Lots=1; void OnTick(){ trade.Buy(Lots); }'))
     assert validate_semantics(x).ready
