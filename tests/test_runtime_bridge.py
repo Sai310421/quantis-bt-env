@@ -7,7 +7,9 @@ from runtime_bridge import build_runtime_contract,RuntimeContractError
 def approved_ir():
     p=parse_mql_text('void OnTick(){ trade.Buy(1); }')
     ir=build_strategy_ir(p,'void OnTick(){ trade.Buy(1); }')
-    # Synthetic IR contract fixture, not fidelity-approved real MQL OnTick source.\n    ir.raw_source=None\n    ir.blockers=[];ir.conversion_status="STRUCTURALLY_VALID";ir.symbols=["_Symbol"];ir.timeframes=["_Period"]
+    # Synthetic IR contract fixture, not fidelity-approved real MQL OnTick source.
+    ir.raw_source=None
+    ir.blockers=[];ir.conversion_status="STRUCTURALLY_VALID";ir.symbols=["_Symbol"];ir.timeframes=["_Period"]
     return ir
 
 def test_runtime_contract_is_raw_bidask_fail_closed():
