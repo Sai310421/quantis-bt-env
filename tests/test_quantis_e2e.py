@@ -14,3 +14,33 @@ def test_exness_cost_profile_ready():
     from cost_model import CostModel,validate_cost_model,trade_cost
     v=validate_cost_model(CostModel());assert v["ready"];assert v["commission_per_lot_side"]==12.0;assert v["rebates_in_performance"] is False
     x=trade_cost(1.0);assert x["net"]==24.0;assert x["rebate_applied"]==0.0
+
+
+def test_research_mirror_never_passes_even_with_forged_certification(tmp_path):
+    t,e=sample()
+    record={
+      'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,
+      'catalog_certification':{'status':'CERTIFIED'},
+      'research_mode':True,
+      'raw_data_fidelity_blockers':['THIRD_PARTY_MIRROR_NOT_SOURCE_AUTHENTICATED'],
+      'execution_assumptions':{'risk_engine_bypass':True,'high_margin_requirements_modelled':False},
+      'engine':'NautilusTrader BacktestEngine','raw_event_count':100000,
+      'conversion_fidelity':1.0,'conversion_blockers':[],
+      'catalog_identity':['fixture'],
+    }
+    result=finalize(record,tmp_path)
+    assert result['evaluation']['decision']=='HOLD'
+    assert {'research_mode_not_certified','raw_data_fidelity_blocked','margin_fidelity_not_verified',
+            'risk_engine_bypassed'}.issubset(set(result['evaluation']['reasons']))
+
+
+def test_unverified_compiler_and_missing_raw_execution_block(tmp_path):
+    t,e=sample()
+    record={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,
+            'conversion_fidelity':0.8,'conversion_blockers':['unsupported_control_flow'],
+            'raw_event_count':0,'engine':'reference_engine'}
+    result=finalize(record,tmp_path)
+    assert result['evaluation']['decision']=='HOLD'
+    assert {'conversion_blockers_present','conversion_fidelity_not_full',
+            'raw_event_count_invalid','primary_engine_not_nautilus'}.issubset(
+             set(result['evaluation']['reasons']))
