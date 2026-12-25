@@ -86,6 +86,24 @@ def finalize(run,out_dir):
     required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","covered_interval","order_count","fill_count","conversion_fidelity","units_per_lot")
     for k in required_evidence:
         if not run.get(k):reasons.append(k+"_missing")
+    if run.get("catalog_certification",{}).get("status")!="CERTIFIED":reasons.append("catalog_certification_missing")
+    # Research mirrors may provide useful diagnostic runs but cannot be promoted.
+    # These checks are separate from the last-stage MT5 trade-by-trade comparison.
+    if run.get("research_mode") is True:reasons.append("research_mode_not_certified")
+    if run.get("raw_data_fidelity_blockers"):reasons.append("raw_data_fidelity_blocked")
+    assumptions=run.get("execution_assumptions",{})
+    if assumptions.get("high_margin_requirements_modelled") is not True:
+        reasons.append("margin_fidelity_not_verified")
+    if assumptions.get("risk_engine_bypass") is True:
+        reasons.append("risk_engine_bypassed")
+    if run.get("conversion_blockers"):reasons.append("conversion_blockers_present")
+    if run.get("conversion_fidelity") != 1.0:reasons.append("conversion_fidelity_not_full")
+    if run.get("engine")!="NautilusTrader BacktestEngine":
+        reasons.append("primary_engine_not_nautilus")
+    if not (isinstance(run.get("raw_event_count"),int) and run["raw_event_count"]>0):
+        reasons.append("raw_event_count_invalid")
+    if not run.get("catalog_identity"):reasons.append("catalog_identity_missing")
+
     if run.get("swap_gate",{}).get("ready") is False:reasons.append("swap_schedule_required")
     if run.get("observed_trading_days",0)<90:reasons.append("insufficient_observed_trading_days")
     if run.get("trade_count",len(run.get("trades",[])))<=0:reasons.append("zero_trades")

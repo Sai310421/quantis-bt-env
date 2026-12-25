@@ -74,10 +74,13 @@ A strategy cannot receive PASS/HOLD/REJECT until all applicable gates complete:
 8. WFA and untouched OOS completed.
 9. Monte Carlo / sequence-risk analysis completed.
 10. Reference-engine differential check completed.
-11. For MQL production candidates, MT5 Strategy Tester trade-by-trade cross-check completed.
-12. Sortino, Kelly f*, Avg R, RF, Total/Day/Week/Month trade frequency, Avg Lots, Daily/Weekly/Monthly P&L, Green Months, Max consecutive losses and Cost % calculated.
-13. QUANTIS dashboard generated from the same immutable run evidence, including Equity, Daily P&L, Drawdown and KPI summary.
-14. A structurally diverse acceptance suite passes without manual generated-strategy edits.
+11. Sortino, Kelly f*, Avg R, RF, Total/Day/Week/Month trade frequency, Avg Lots, Daily/Weekly/Monthly P&L, Green Months, Max consecutive losses and Cost % calculated.
+12. QUANTIS dashboard generated from the same immutable run evidence, including Equity, Daily P&L, Drawdown and KPI summary.
+13. A structurally diverse acceptance suite passes without manual generated-strategy edits.
+
+14. **LAST STEP ONLY:** For MQL production candidates, MT5 Strategy Tester trade-by-trade cross-check against the finished QUANTIS results completed. No MT5 cross-check is required during intermediate implementation phases.
+
+The internal NautilusTrader execution used to develop and validate the pipeline is distinct from this final external real-backtest reconciliation. The final comparison is postponed until code, catalog, cost model, WFA/OOS, Monte Carlo, dashboard, and E2E evidence are ready. Production-fidelity approval remains blocked until final comparison succeeds.
 
 ## Current state
 

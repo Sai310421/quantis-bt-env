@@ -8,9 +8,39 @@ def test_metrics_contract():
 def test_validation_contract():
  t,e=sample();assert wfa(t)['status']=='BLOCKED';assert oos(t)['status']=='BLOCKED';p={'method':'grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'};assert wfa(t,selection_provenance=p)['status']=='COMPLETE';m={'locked_before_selection':True,'cutoff':'2026-01-02','evidence_sha256':'def'};assert oos(t,lock_manifest=m)['status']=='COMPLETE';z=mc(t,20);assert z['status']=='COMPLETE' and z['method']=='MOVING_BLOCK_BOOTSTRAP' and z['block_size']>=2
 def test_dashboard_and_json(tmp_path):
- t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'},'oos_lock_manifest':{'locked_before_selection':True,'cutoff':'2026-01-10','evidence_sha256':'def'}};x=finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists();assert x['run_id']==x['dashboard']['run_id'];assert len(x['dashboard']['sha256'])==64
+ t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'},'oos_lock_manifest':{'locked_before_selection':True,'cutoff':'2026-01-10','evidence_sha256':'def'}};x=finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists();assert x['run_id']==x['dashboard']['run_id'];assert len(x['dashboard']['sha256'])==64;assert 'catalog_certification_missing' in x['evaluation']['reasons']
 
 def test_exness_cost_profile_ready():
     from cost_model import CostModel,validate_cost_model,trade_cost
     v=validate_cost_model(CostModel());assert v["ready"];assert v["commission_per_lot_side"]==12.0;assert v["rebates_in_performance"] is False
     x=trade_cost(1.0);assert x["net"]==24.0;assert x["rebate_applied"]==0.0
+
+
+def test_research_mirror_never_passes_even_with_forged_certification(tmp_path):
+    t,e=sample()
+    record={
+      'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,
+      'catalog_certification':{'status':'CERTIFIED'},
+      'research_mode':True,
+      'raw_data_fidelity_blockers':['THIRD_PARTY_MIRROR_NOT_SOURCE_AUTHENTICATED'],
+      'execution_assumptions':{'risk_engine_bypass':True,'high_margin_requirements_modelled':False},
+      'engine':'NautilusTrader BacktestEngine','raw_event_count':100000,
+      'conversion_fidelity':1.0,'conversion_blockers':[],
+      'catalog_identity':['fixture'],
+    }
+    result=finalize(record,tmp_path)
+    assert result['evaluation']['decision']=='HOLD'
+    assert {'research_mode_not_certified','raw_data_fidelity_blocked','margin_fidelity_not_verified',
+            'risk_engine_bypassed'}.issubset(set(result['evaluation']['reasons']))
+
+
+def test_unverified_compiler_and_missing_raw_execution_block(tmp_path):
+    t,e=sample()
+    record={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,
+            'conversion_fidelity':0.8,'conversion_blockers':['unsupported_control_flow'],
+            'raw_event_count':0,'engine':'reference_engine'}
+    result=finalize(record,tmp_path)
+    assert result['evaluation']['decision']=='HOLD'
+    assert {'conversion_blockers_present','conversion_fidelity_not_full',
+            'raw_event_count_invalid','primary_engine_not_nautilus'}.issubset(
+             set(result['evaluation']['reasons']))

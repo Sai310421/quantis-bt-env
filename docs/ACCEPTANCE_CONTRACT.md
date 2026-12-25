@@ -104,7 +104,7 @@ The KPI block must include all mandatory metrics above or link to an immediately
 - OOS must be untouched by parameter selection.
 - Monte Carlo must operate on accepted trade/return evidence and report sequence risk.
 - The reference engine is a differential oracle, not the primary production BT.
-- Production MQL candidates require MT5 Strategy Tester trade-by-trade cross-check before production-fidelity approval.
+- Production MQL candidates require MT5 Strategy Tester trade-by-trade cross-check **as the final acceptance operation**, after source-to-dashboard E2E, data certification, costs, WFA/OOS, Monte Carlo, and reference-engine checks have completed. It must not gate intermediate development phases. Production-fidelity approval remains blocked until this final reconciliation succeeds.
 
 ## 7. Acceptance suite
 

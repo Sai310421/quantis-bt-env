@@ -1,8 +1,8 @@
-name: QUANTIS Phase 9 E2E Acceptance
+name: QUANTIS Phase 9 Static Readiness (NOT Raw Tick E2E)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
     paths:
       - 'acceptance/phase9.trigger'
       - '.github/workflows/phase9-e2e.yml'
@@ -25,7 +25,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  e2e:
+  static-readiness:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -33,11 +33,14 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: python -m pip install numpy pandas matplotlib pytest
+      # This job does NOT execute Nautilus, Raw Bid/Ask, WFA/OOS or Monte Carlo.
+      # A green status is strictly STATIC_READINESS, not EVIDENCE_COMPLETE.
       - name: Static and regression gates
         run: |
           python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
           python tools/phase_gate_audit.py
           python -m pytest -q
+          echo 'STATIC_READINESS_ONLY: NO_RAW_BIDASK_E2E_PERFORMED'
           python - <<'PY'
           from mql_parser import parse_mql_text
           from ir_builder import build_strategy_ir
@@ -58,6 +61,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: quantis-phase9-static-${{ github.run_id }}
+          name: quantis-phase9-static-not-e2e-${{ github.run_id }}
           path: acceptance
           retention-days: 90
