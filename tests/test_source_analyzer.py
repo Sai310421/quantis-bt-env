@@ -17,7 +17,8 @@ def test_source_pipeline_can_prepare_runtime_from_source_only(tmp_path):
     p=tmp_path/"simple.mq5"
     p.write_text("void OnTick(){ trade.Buy(1); }",encoding="utf-8")
     out=source_pipeline(str(p),compile_runtime=True)
-    assert out["status"]=="READY_FOR_BACKTEST"
-    assert out["runtime_contract"]["symbol"]=="XAUUSD"
-    assert out["runtime_contract"]["timeframe"]=="M1"
-    assert out["registered_data"]["kind"]=="RAW_BIDASK"
+    # Raw MQL OnTick places an order on every tick, whereas the current
+    # DIRECT_INTENT_V1 output places only one; never classify as ready.
+    assert out["status"]=="RUNTIME_BLOCKED"
+    assert "unbounded_on_tick_order_requires_repeating_event_lowering" in out["blocker"]
+    assert out["runtime_contract"] is None
