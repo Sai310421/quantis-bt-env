@@ -67,6 +67,12 @@ def validate_semantics(ir:StrategyIR)->CompileReport:
     if ir.state.actions:b.append("state_action_lowering_pending")
     if any(str(x).startswith("path_sensitive_early_return:") for x in ir.blockers):
         b.append("path_sensitive_lowering_pending")
+    # DIRECT_INTENT_V1 emits a one-shot order (_fired). A raw MQL OnTick
+    # unconditional order fires on EVERY tick, so lowering it once changes
+    # trade count and risk catastrophically. Synthetic IR without raw source
+    # is permitted for compiler unit fixtures only, never production approval.
+    if ir.raw_source and any(o.event=="OnTick" and not o.guards and not o.loop for o in ir.orders):
+        b.append("unbounded_on_tick_order_requires_repeating_event_lowering")
     if not ir.orders:b.append("no_order_intent")
     return CompileReport(not b,sorted(set(b)),sorted(set(s)))
 
