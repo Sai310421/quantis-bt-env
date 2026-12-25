@@ -77,7 +77,12 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
             f"ord{n+1}",x.api,SIDE.get(x.api),TYPE.get(x.api,"UNKNOWN"),
             list(x.args),x.receiver,list(cx.guards) if cx else [],
             cx.loop if cx else None,cx.event if cx else None))
-    # MQL OnTick orders without an explicit market/timeframe use the attached chart context.\n    # Preserve the binding as _Symbol/_Period; the runtime registry resolves it later.\n    implicit_chart=bool(orders) and "OnTick" in p.events\n    effective_symbols=list(p.symbols) or (["_Symbol"] if implicit_chart else [])\n    effective_timeframes=list(p.timeframes) or (["_Period"] if implicit_chart else [])\n    blockers=list(p.unsupported)
+    # MQL OnTick orders without an explicit market/timeframe use the attached chart context.
+    # Preserve the binding as _Symbol/_Period; the runtime registry resolves it later.
+    implicit_chart=bool(orders) and "OnTick" in p.events
+    effective_symbols=list(p.symbols) or (["_Symbol"] if implicit_chart else [])
+    effective_timeframes=list(p.timeframes) or (["_Period"] if implicit_chart else [])
+    blockers=list(p.unsupported)
     if raw_source is not None and p.copy_buffer_calls and not (cf and cf.copy_buffers):
         blockers.append("copybuffer_control_flow_unresolved")
     if cf: blockers += cf.blockers
