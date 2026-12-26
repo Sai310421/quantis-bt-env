@@ -1,0 +1,24 @@
+name: EDGE research routing
+on:
+  push:
+    paths:
+      - edge_research.py
+      - data_registry.py
+      - source_pipeline.py
+      - tests/test_edge_research.py
+      - tests/test_data_purpose_routing.py
+      - .github/workflows/edge-research-routing.yml
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas
+      - run: python -m unittest discover -s tests -p 'test_data_purpose_routing.py' -v
+      - run: python -m unittest discover -s tests -p 'test_edge_research.py' -v
+      - run: python -m py_compile source_pipeline.py
