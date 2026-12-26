@@ -10,6 +10,7 @@ from pine_ir_builder import build_pine_strategy_ir
 from nautilus_adapter import build_nautilus_strategy
 from runtime_bridge import build_runtime_contract,RuntimeContractError
 from registered_data import resolve_registered
+from data_registry import DataRegistry
 
 def analyze_source(path:str)->StrategyIR:
     p=Path(path)
@@ -23,7 +24,16 @@ def analyze_source(path:str)->StrategyIR:
         return ir
     return build_strategy_ir(parse_mql_file(path), p.read_text(encoding="utf-8",errors="ignore"))
 
-def source_pipeline(path:str,costs=None,validation=None,compile_runtime=False):
+def source_pipeline(path:str,costs=None,validation=None,compile_runtime=False, purpose="execution_bt", catalog="data/catalog.json", symbol=None, timeframe=None):
+    if purpose == "edge_research":
+        if compile_runtime:
+            raise ValueError("OHLC research cannot compile an execution runtime")
+        if not symbol or not timeframe:
+            raise ValueError("OHLC research requires explicit symbol and timeframe")
+        dataset=DataRegistry(catalog).resolve(symbol,timeframe,purpose)
+        return {"status":"RESEARCH_DATA_READY", "purpose":purpose, "dataset":vars(dataset), "source":path, "execution_approved":False}
+    if purpose != "execution_bt":
+        raise ValueError("unsupported source pipeline purpose")
     ir=analyze_source(path)
     phase3_ready=ir.conversion_status=="STRUCTURALLY_VALID" and not ir.blockers
     compiled=None;runtime=None;data=None;compile_error=None
@@ -35,8 +45,9 @@ def source_pipeline(path:str,costs=None,validation=None,compile_runtime=False):
         except Exception as e:
             compile_error=str(e)
     return {
-      "status":("READY_FOR_BACKTEST" if runtime else ("RUNTIME_BLOCKED" if compile_runtime else ("IR_READY_FOR_NAUTILUS_COMPILER" if phase3_ready else "IR_BLOCKED"))),
+      "status":("READY_FOR_BACKTEST" if runtime and data and not compile_error else ("RUNTIME_BLOCKED" if compile_runtime else ("IR_READY_FOR_NAUTILUS_COMPILER" if phase3_ready else "IR_BLOCKED"))),
       "source":path,
+      "purpose":purpose,
       "ir":ir.dict(),
       "phase1_parser":"COMPLETE",
       "phase2_strategy_ir":"COMPLETE",
