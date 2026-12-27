@@ -60,6 +60,18 @@ jobs:
           source_digest = hashlib.sha256((b / "generated_strategy.py").read_bytes()).hexdigest()
           if source_digest != contract.get("strategy_sha256") or source_digest != evidence.get("generated_strategy_sha256"):
               raise SystemExit("GENERATED_STRATEGY_HASH_MISMATCH")
+          if hashlib.sha256((b / "strategy_ir.json").read_bytes()).hexdigest() != evidence.get("strategy_ir_sha256"):
+              raise SystemExit("STRATEGY_IR_HASH_MISMATCH")
+          from pathlib import Path
+          import os
+          checked_out = Path.cwd().resolve()
+          source = (checked_out / os.environ["QUANTIS_SOURCE_PATH"]).resolve()
+          if not source.is_relative_to(checked_out) or not source.is_file():
+              raise SystemExit("SOURCE_IDENTITY_UNAVAILABLE")
+          if hashlib.sha256(source.read_bytes()).hexdigest() != evidence.get("source_sha256"):
+              raise SystemExit("SOURCE_ORIGINAL_HASH_MISMATCH")
+          if contract.get("data",{}).get("ohlc_fallback") is not False:
+              raise SystemExit("RAW_BIDASK_REQUIREMENT_BYPASSED")
           if evidence.get("conversion_fidelity") is not None and evidence["conversion_fidelity"] != 1.0:
               raise SystemExit("INVALID_SEMANTIC_FIDELITY")
           if not evidence.get("conversion_fidelity_basis"):
