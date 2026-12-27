@@ -12,6 +12,7 @@ on:
       - 'semantic_compiler.py'
       - 'gold_dip_harvest_lowering.py'
       - 'runtime_bridge.py'
+      - 'existing_nautilus_runtime.py'
       - 'registered_data.py'
       - 'cost_model.py'
       - 'broker_cost_gate.py'
