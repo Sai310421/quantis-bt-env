@@ -7,7 +7,10 @@ class ExistingNautilusRuntime:
     nautilus_version:str="1.230.0"
     python_version:str="3.12"
     catalog_path:str="catalog"
-    cache_key:str="NONE_RESEARCH_FOUR_CHUNK_ARTIFACTS_ONLY"\n    catalog_artifact_pattern:str="xauusd-mirror-v4-*"\n    minimum_observed_trading_days:int=90\n    data_acceptance:str="RESEARCH_NOT_CERTIFIED"
+    cache_key:str="NONE_RESEARCH_FOUR_CHUNK_ARTIFACTS_ONLY"
+    catalog_artifact_pattern:str="xauusd-mirror-v4-*"
+    minimum_observed_trading_days:int=90
+    data_acceptance:str="RESEARCH_NOT_CERTIFIED"
     guard:str="research/verify_master_catalog.py"
     runtime_workflow:str=".github/workflows/quantis-raw-bidask-runtime.yml"
     reference_workflow:str=".github/workflows/g75-tsugi-causal-rawtick-bt.yml"
