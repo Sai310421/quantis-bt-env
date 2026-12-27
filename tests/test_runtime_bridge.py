@@ -53,3 +53,13 @@ def test_generic_source_only_contract_uses_registered_market_without_user_metada
     assert c["symbol"]=="XAUUSD" and c["timeframe"]=="M1"
     assert c["resolution"]["symbol"]=="single_registered_market_default"
     assert c["resolution"]["timeframe"]=="profile_default"
+
+
+def test_existing_runtime_reuses_full_four_chunk_research_catalog_not_30_day_cache():
+    from existing_nautilus_runtime import RUNTIME
+    assert RUNTIME.repository=="Sai310421/xauusd-data"
+    assert RUNTIME.minimum_observed_trading_days==90
+    assert RUNTIME.catalog_artifact_pattern=="xauusd-mirror-v4-*"
+    assert RUNTIME.data_acceptance=="RESEARCH_NOT_CERTIFIED"
+    assert "30d-v2" not in RUNTIME.cache_key
+    assert RUNTIME.runtime_workflow==".github/workflows/quantis-raw-bidask-runtime.yml"
