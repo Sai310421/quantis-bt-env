@@ -15,6 +15,11 @@ on:
       - 'registered_data.py'
       - 'cost_model.py'
       - 'quantis_e2e.py'
+      - 'master_catalog_gate.py'
+      - 'quote_audit.py'
+      - 'evidence_gate.py'
+      - 'validation_gate.py'
+      - 'acceptance_attestation.py'
       - 'quantis_compile.py'
       - 'acceptance_contract.json'
       - 'tools/phase_gate_audit.py'
@@ -32,12 +37,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: python -m pip install numpy pandas matplotlib pytest
+      - run: python -m pip install numpy pandas matplotlib pytest pyarrow
       # This job does NOT execute Nautilus, Raw Bid/Ask, WFA/OOS or Monte Carlo.
       # A green status is strictly STATIC_READINESS, not EVIDENCE_COMPLETE.
       - name: Static and regression gates
         run: |
-          python -m py_compile mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
+          python -m py_compile evidence_gate.py validation_gate.py quote_audit.py acceptance_attestation.py master_catalog_gate.py mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
           python tools/phase_gate_audit.py
           python -m pytest -q
           echo 'STATIC_READINESS_ONLY: NO_RAW_BIDASK_E2E_PERFORMED'

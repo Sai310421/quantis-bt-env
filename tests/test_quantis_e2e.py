@@ -6,7 +6,7 @@ def sample():
 def test_metrics_contract():
  t,e=sample();m=metrics(t,e,1000,2);assert m['total_trades']==16;assert 'sortino' in m and 'kelly_f' in m and 'cost_pct' in m;assert isinstance(m['pf'],dict);assert m['mae_price']==-4.0 and m['mfe_price']==7.0 and m['excursion_unit']=='PRICE'
 def test_validation_contract():
- t,e=sample();assert wfa(t)['status']=='BLOCKED';assert oos(t)['status']=='BLOCKED';p={'method':'grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'};assert wfa(t,selection_provenance=p)['status']=='COMPLETE';m={'locked_before_selection':True,'cutoff':'2026-01-02','evidence_sha256':'def'};assert oos(t,lock_manifest=m)['status']=='COMPLETE';z=mc(t,20);assert z['status']=='COMPLETE' and z['method']=='MOVING_BLOCK_BOOTSTRAP' and z['block_size']>=2
+ t,e=sample();assert wfa(t)['status']=='BLOCKED';assert oos(t)['status']=='BLOCKED';p={'method':'grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'};assert wfa(t,selection_provenance=p)['status']=='BLOCKED';m={'locked_before_selection':True,'cutoff':'2026-01-02','evidence_sha256':'def'};assert oos(t,lock_manifest=m)['status']=='BLOCKED';z=mc(t,20);assert z['status']=='COMPLETE' and z['method']=='MOVING_BLOCK_BOOTSTRAP' and z['block_size']>=2
 def test_dashboard_and_json(tmp_path):
  t,e=sample();r={'symbol':'XAUUSD','trades':t,'equity':e,'initial_balance':1000,'total_cost':2,'selection_provenance':{'method':'test_grid','candidate_count':2,'selected_params':{'x':1},'train_windows':[['2026-01-01','2026-01-04']],'validation_windows':[['2026-01-05','2026-01-08']],'evidence_sha256':'abc'},'oos_lock_manifest':{'locked_before_selection':True,'cutoff':'2026-01-10','evidence_sha256':'def'}};x=finalize(r,tmp_path);assert (tmp_path/'dashboard.png').exists();assert (tmp_path/'evaluation.json').exists();assert x['run_id']==x['dashboard']['run_id'];assert len(x['dashboard']['sha256'])==64;assert 'catalog_certification_missing' in x['evaluation']['reasons']
 
@@ -44,3 +44,14 @@ def test_unverified_compiler_and_missing_raw_execution_block(tmp_path):
     assert {'conversion_blockers_present','conversion_fidelity_not_full',
             'raw_event_count_invalid','primary_engine_not_nautilus'}.issubset(
              set(result['evaluation']['reasons']))
+
+
+def test_recovery_factor_uses_absolute_peak_to_trough():
+    t,e=sample();e=[{'time':'2026-01-01','equity':2000},{'time':'2026-01-02','equity':1800}]
+    m=metrics(t,e,1000,2);assert abs(m['rf']['value']-m['net_pnl']/200)<1e-12
+
+
+def test_invalid_cost_configuration_cannot_be_ready():
+    from cost_model import CostModel,validate_cost_model
+    assert not validate_cost_model(CostModel(rebates_in_performance=True))['ready']
+    assert not validate_cost_model(CostModel(commission_per_lot_side=float('nan')))['ready']

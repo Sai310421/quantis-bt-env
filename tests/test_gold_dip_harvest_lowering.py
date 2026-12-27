@@ -43,3 +43,18 @@ def test_generated_gdh_source_is_python_syntax_valid():
     ir=sample()
     generated=generate_gold_dip_harvest_source(ir)
     compile(generated,"generated_strategy.py","exec")
+
+
+def test_source_order_and_cost_regressions():
+    import ast
+    code=generate_gold_dip_harvest_source(sample())
+    tree=ast.parse(code)
+    cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='GeneratedStrategy')
+    methods={x.name:ast.get_source_segment(code,x) for x in cls.body if isinstance(x,ast.FunctionDef)}
+    assert 'max_spread_pips' not in methods['on_quote_tick']
+    assert methods['_closed_bar'].index('self.close_positive')<methods['_closed_bar'].index('self.max_spread_pips')
+    assert 'self._close_all()' not in methods['on_stop']
+    assert 'self.balance-=12.0*qty' in methods['on_order_filled']
+    assert 'self.balance+=gross' in methods['on_order_filled'] and '"pnl":gross-commission,' in methods['on_order_filled']
+    assert 'ROUND_HALF_UP' in methods['_closed_bar']
+    assert 'self.max_tick_dd' in methods['_record_equity']

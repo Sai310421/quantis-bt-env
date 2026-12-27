@@ -11,44 +11,41 @@ def ratio(n,d,name):
 def metrics(trades,equity,initial=1000.0,total_cost=0.0):
     t=pd.DataFrame(trades); e=pd.DataFrame(equity)
     if t.empty:raise ValueError("zero_trades")
-    p=t.pnl.astype(float);wins=p[p>0].sum();losses=-p[p<0].sum();ts=pd.to_datetime(t.exit_time,utc=True)
+    p=t.pnl.astype(float);wins=p[p>0].sum();losses=-p[p<0].sum();ts=pd.to_datetime(t.exit_time,utc=True);entry_ts=pd.to_datetime(t.entry_time,utc=True) if "entry_time" in t else None
     daily=pd.Series(p.values,index=ts).resample("1D").sum();weekly=pd.Series(p.values,index=ts).resample("W").sum();monthly=pd.Series(p.values,index=ts).resample("ME").sum()
-    eq=e.equity.astype(float).to_numpy();peak=np.maximum.accumulate(eq);dd=(peak-eq)/np.where(peak==0,1,peak);mdd=float(dd.max())
+    eq=e.sort_values("time").equity.astype(float).to_numpy();eq=np.r_[initial,eq];peak=np.maximum.accumulate(eq);dd=(peak-eq)/peak;mdd=float(dd.max());mdd_usd=float((peak-eq).max())
     eqs=pd.Series(e.equity.astype(float).values,index=pd.to_datetime(e.time,utc=True)).sort_index()
     day_eq=eqs.resample("1D").last().dropna();week_eq=eqs.resample("W").last().dropna();month_eq=eqs.resample("ME").last().dropna()
     dr=day_eq.pct_change().dropna();wr_ret=week_eq.pct_change().dropna();mr_ret=month_eq.pct_change().dropna()
-    sd=dr.std(ddof=1);down=dr[dr<0];ds=down.std(ddof=1)
+    sd=dr.std(ddof=1);ds=float(np.sqrt(np.mean(np.minimum(dr,0)**2))) if len(dr) else 0.0
     wr=float((p>0).mean());aw=float(p[p>0].mean()) if (p>0).any() else 0.;al=abs(float(p[p<0].mean())) if (p<0).any() else 0.
     lossrun=best=0
     for x in p: lossrun=lossrun+1 if x<0 else 0;best=max(best,lossrun)
     q=np.quantile(p,.05)
-    return {"net_pnl":float(p.sum()),"max_dd":mdd,"pf":ratio(wins,losses,"pf"),"rf":ratio(float(p.sum()),mdd*initial,"rf"),
+    return {"net_pnl":float(p.sum()),"max_dd":mdd,"pf":ratio(wins,losses,"pf"),"rf":ratio(float(p.sum()),mdd_usd,"rf"),
       "win_rate":wr,"sharpe":float(dr.mean()/sd*math.sqrt(252)) if len(dr)>1 and sd>0 else None,
-      "sortino":float(dr.mean()/ds*math.sqrt(252)) if len(down)>1 and ds>0 else None,"kelly_f":wr-(1-wr)/(aw/al) if aw>0 and al>0 else None,
+      "sortino":float(dr.mean()/ds*math.sqrt(252)) if len(dr)>1 and ds>0 else None,"kelly_f":wr-(1-wr)/(aw/al) if aw>0 and al>0 else None,
       "avg_r":float(t.r.dropna().mean()) if "r" in t and t.r.notna().any() else None,"total_trades":int(len(t)),
-      "daily_entries":float(pd.Series(1,index=ts).resample("1D").sum().mean()),"weekly_entries":float(pd.Series(1,index=ts).resample("W").sum().mean()),
-      "monthly_entries":float(pd.Series(1,index=ts).resample("ME").sum().mean()),"trades_per_week":float(pd.Series(1,index=ts).resample("W").sum().mean()),
+      "daily_entries":float(pd.Series(1,index=entry_ts).resample("1D").sum().mean()),"weekly_entries":float(pd.Series(1,index=entry_ts).resample("W").sum().mean()),
+      "monthly_entries":float(pd.Series(1,index=entry_ts).resample("ME").sum().mean()),"trades_per_week":float(pd.Series(1,index=entry_ts).resample("W").sum().mean()),
       "avg_lots":float(t.qty.mean()) if "qty" in t else None,"daily_pnl":float(daily.mean()),"weekly_pnl":float(weekly.mean()),"monthly_pnl":float(monthly.mean()),"daily_return":float(dr.mean()) if len(dr) else None,"weekly_return":float(wr_ret.mean()) if len(wr_ret) else None,"monthly_return":float(mr_ret.mean()) if len(mr_ret) else None,
       "green_months":int((monthly>0).sum()),"max_consecutive_losses":best,"cost_pct":100*total_cost/wins if wins>0 else None,"cost_pct_basis":"TOTAL_COST_OVER_GROSS_PROFIT",
       "mae_price":float(t.mae_price.dropna().mean()) if "mae_price" in t and t.mae_price.notna().any() else None,"mfe_price":float(t.mfe_price.dropna().mean()) if "mfe_price" in t and t.mfe_price.notna().any() else None,"excursion_unit":"PRICE" if "mae_price" in t and "mfe_price" in t else None,"expectancy":float(p.mean()),
       "cvar":float(p[p<=q].mean()),"holding_time_sec":float((pd.to_datetime(t.exit_time,utc=True)-pd.to_datetime(t.entry_time,utc=True)).dt.total_seconds().mean()) if "entry_time" in t else None}
 
-def wfa(trades,folds=4,selection_provenance=None):
-    p=selection_provenance or {}
-    required=("method","candidate_count","selected_params","train_windows","validation_windows","evidence_sha256")
-    missing=[k for k in required if not p.get(k)]
-    if missing:return {"status":"BLOCKED","reason":"wfa_selection_evidence_missing:"+",".join(missing),"folds":[]}
-    if len(p["train_windows"])!=len(p["validation_windows"]):return {"status":"BLOCKED","reason":"wfa_window_count_mismatch","folds":[]}
-    return {"status":"COMPLETE","selection_provenance":p,"folds":[{"train_window":tr,"validation_window":va} for tr,va in zip(p["train_windows"],p["validation_windows"])]}
+def wfa(trades,folds=4,selection_provenance=None,*,evidence_root=None,run_id=None):
+    from validation_gate import validate_wfa
+    try:
+        return validate_wfa(evidence_root,selection_provenance,run_id)
+    except (ValueError,TypeError,KeyError,OSError,OverflowError) as exc:
+        return {"status":"BLOCKED","reason":"wfa_evidence_invalid:"+str(exc),"folds":[]}
 
-def oos(trades,f=.2,lock_manifest=None):
-    m=lock_manifest or {}
-    required=("locked_before_selection","cutoff","evidence_sha256")
-    missing=[k for k in required if not m.get(k)]
-    if missing:return {"status":"BLOCKED","reason":"oos_lock_evidence_missing:"+",".join(missing),"untouched_fraction":f,"n":0}
-    if m["locked_before_selection"] is not True:return {"status":"BLOCKED","reason":"oos_not_proven_locked_before_selection","untouched_fraction":f,"n":0}
-    cutoff=pd.to_datetime(m["cutoff"],utc=True);x=[z for z in trades if pd.to_datetime(z["exit_time"],utc=True)>=cutoff]
-    return {"status":"COMPLETE" if x else "INSUFFICIENT","untouched_fraction":f,"lock_manifest":m,"n":len(x),"net":sum(z["pnl"] for z in x)}
+def oos(trades,f=.2,lock_manifest=None,*,evidence_root=None,run_id=None,wfa_result=None):
+    from validation_gate import validate_oos
+    try:
+        return validate_oos(evidence_root,lock_manifest,run_id,wfa_result or {})
+    except (ValueError,TypeError,KeyError,OSError,OverflowError) as exc:
+        return {"status":"BLOCKED","reason":"oos_evidence_invalid:"+str(exc),"n":0}
 
 def mc(trades,runs=1000,seed=310421,block_size=None):
     p=np.array([x["pnl"] for x in trades],float)
@@ -74,19 +71,19 @@ def dashboard(run,path):
     a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","daily_return","weekly_return","monthly_return","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae_price","mfe_price","expectancy","cvar"]
     a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
-def finalize(run,out_dir):
+def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted_attestation_sha256=None):
     out=Path(out_dir);out.mkdir(parents=True,exist_ok=True)
     run.setdefault("run_id","quantis-"+uuid.uuid4().hex)
-    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"));run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"));run["monte_carlo"]=mc(run["trades"])
+    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"),evidence_root=evidence_root,run_id=run["run_id"]);run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"),evidence_root=evidence_root,run_id=run["run_id"],wfa_result=run["wfa"]);run["monte_carlo"]=mc(run["trades"])
     reasons=[]
     for x in ("wfa","oos","monte_carlo"):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")
     for k in ("mae_price","mfe_price"):
         if run["metrics"].get(k) is None:reasons.append(k+"_missing")
-    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","covered_interval","order_count","fill_count","conversion_fidelity","units_per_lot")
+    required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","covered_interval","order_count","fill_count","conversion_fidelity","units_per_lot","trade_count","symbol","timeframe")
     for k in required_evidence:
         if not run.get(k):reasons.append(k+"_missing")
-    if run.get("catalog_certification",{}).get("status")!="CERTIFIED":reasons.append("catalog_certification_missing")
+    if run.get("catalog_certification",{}).get("status")!="CERTIFIED" or run.get("catalog_certification",{}).get("independent_quote_scan") is not True or run.get("catalog_certification",{}).get("source_archive_digest_verified") is not True:reasons.append("catalog_certification_missing")
     # Research mirrors may provide useful diagnostic runs but cannot be promoted.
     # These checks are separate from the last-stage MT5 trade-by-trade comparison.
     if run.get("research_mode") is True:reasons.append("research_mode_not_certified")
@@ -94,7 +91,7 @@ def finalize(run,out_dir):
     assumptions=run.get("execution_assumptions",{})
     if assumptions.get("high_margin_requirements_modelled") is not True:
         reasons.append("margin_fidelity_not_verified")
-    if assumptions.get("risk_engine_bypass") is True:
+    if assumptions.get("risk_engine_bypass") is not False:
         reasons.append("risk_engine_bypassed")
     if run.get("conversion_blockers"):reasons.append("conversion_blockers_present")
     if run.get("conversion_fidelity") != 1.0:reasons.append("conversion_fidelity_not_full")
@@ -104,12 +101,31 @@ def finalize(run,out_dir):
         reasons.append("raw_event_count_invalid")
     if not run.get("catalog_identity"):reasons.append("catalog_identity_missing")
 
-    if run.get("swap_gate",{}).get("ready") is False:reasons.append("swap_schedule_required")
+    if run.get("swap_gate",{}).get("ready") is not True:reasons.append("swap_schedule_required")
     if run.get("observed_trading_days",0)<90:reasons.append("insufficient_observed_trading_days")
+    if run.get("trade_count")!=len(run.get("trades",[])):reasons.append("trade_count_mismatch")
     if run.get("trade_count",len(run.get("trades",[])))<=0:reasons.append("zero_trades")
     if run.get("order_count",0)<run.get("trade_count",0):reasons.append("order_trade_count_inconsistent")
     if run.get("fill_count",0)<run.get("trade_count",0)*2:reasons.append("fill_trade_count_inconsistent")
-    run["evaluation"]={"decision":"HOLD" if reasons else "PASS","reasons":sorted(set(reasons))}
+    # A local postprocessor cannot authenticate prior CI receipt timing or independently
+    # certify a broker's market data. Product approval must be a separate verifier.
+    from acceptance_attestation import verify_internal_attestation
+    try:
+        verify_internal_attestation(run,evidence_root,attestation_reference,trusted_attestation_sha256)
+    except (ValueError,TypeError,KeyError,OSError) as exc:
+        reasons.append("independent_attestation_invalid:"+str(exc))
+    contract=json.loads((Path(__file__).parent/"acceptance_contract.json").read_text())
+    for key in contract["required_metrics"]:
+        if key not in run["metrics"] or run["metrics"][key] is None:
+            reasons.append("metric_missing_or_undefined:"+key)
+    from evidence_gate import read_evidence
+    for key in ("source_sha256","strategy_ir_sha256","generated_strategy_sha256"):
+        try:
+            ref=run.get("execution_evidence",{}).get(key)
+            read_evidence(evidence_root,ref)
+            if ref["sha256"]!=run.get(key):raise ValueError("digest mismatch")
+        except (ValueError,TypeError,KeyError,OSError):reasons.append("unverified_evidence:"+key)
+    run["evaluation"]={"decision":"HOLD" if reasons else "PASS","reasons":sorted(set(reasons)),"scope":"INTERNAL_PIPELINE_ONLY","production_fidelity":"NOT_APPROVED_PENDING_FINAL_MT5"}
     dashboard_path=out/"dashboard.png";dashboard(run,dashboard_path)
     run["dashboard"]={"run_id":run["run_id"],"sha256":hashlib.sha256(dashboard_path.read_bytes()).hexdigest(),"path":"dashboard.png"}
     (out/"evaluation.json").write_text(json.dumps(run,indent=2,default=str),encoding="utf-8");return run

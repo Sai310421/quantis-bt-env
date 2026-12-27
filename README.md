@@ -28,7 +28,7 @@ NautilusTrader Adapter
         v
 NautilusTrader Backtest  [PRIMARY]
         |
-        +--> explicit spread / commission / slippage / swap-funding / cashback
+        +--> explicit spread / commission / slippage / swap-funding (cashback excluded)
         |
         v
 WFA / OOS -> Monte Carlo -> QUANTIS Evaluation
@@ -69,7 +69,7 @@ A strategy cannot receive PASS/HOLD/REJECT until all applicable gates complete:
 3. Required symbol/timeframe resolved against the registered data catalog.
 4. Nautilus strategy adapter generated and validated.
 5. NautilusTrader BT completed using Bid/Ask tick data when required.
-6. Spread, commission, slippage, swap/funding and cashback policy applied.
+6. Spread, commission, slippage, swap/funding applied; cashback excluded from performance.
 7. MAE/MFE, EV, PF, WR, MDD, CVaR, consecutive losses and holding-time metrics calculated.
 8. WFA and untouched OOS completed.
 9. Monte Carlo / sequence-risk analysis completed.

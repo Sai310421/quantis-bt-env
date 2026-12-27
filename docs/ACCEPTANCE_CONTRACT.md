@@ -84,7 +84,7 @@ Every accepted run has one immutable run_id and emits:
 - EV/expectancy
 - CVaR
 - holding-time statistics
-- spread / commission / slippage / swap-funding / cashback contribution
+- spread / commission / slippage / swap-funding contribution; cashback excluded from performance
 
 Undefined ratios must be represented as null/INF plus an explicit reason; arbitrary huge finite PF/RF values are forbidden.
 
@@ -127,6 +127,10 @@ Passing one EA proves only that semantic class. Generic completion requires the 
 Only **EVIDENCE_COMPLETE** may be described as completed.
 
 A phase is EVIDENCE_COMPLETE only when its output is consumed successfully by the next gate in the same E2E acceptance run. The product is complete only when a fresh accepted source reaches the final dashboard and machine-readable evaluation without manual intervention.
+
+## 8.1 Hash-bound internal acceptance
+
+See [Evidence hardening](EVIDENCE_HARDENING.md). Internal acceptance requires independently authenticated source and derived catalog pins, actual quote inventory verification, hash-bound WFA/OOS execution evidence, and an independently pinned full-run attestation. Static test success and self-reported metadata cannot grant acceptance. MT5 remains the last operation.
 
 ## 9. Ralph-loop rule
 
