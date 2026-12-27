@@ -1,0 +1,77 @@
+{
+  "asof": "2026-01-01T00:00:00Z",
+  "account_currency": "USD",
+  "max_age_seconds": 60,
+  "max_quote_skew_seconds": 2,
+  "futures": [
+    {
+      "contract_id": "NQM6",
+      "root": "NQ",
+      "multiplier": 20.0,
+      "tick_size": 0.25,
+      "currency": "USD",
+      "expiry_utc": "2026-06-01T00:00:00Z",
+      "last_trade_utc": "2026-06-01T00:00:00Z",
+      "source": "synthetic test"
+    }
+  ],
+  "options": [
+    {
+      "contract_id": "opt",
+      "underlying_id": "NQM6",
+      "underlying_type": "FUTURE",
+      "right": "CALL",
+      "style": "EUROPEAN",
+      "strike": 100.0,
+      "multiplier": 20.0,
+      "currency": "USD",
+      "expiry_utc": "2026-04-01T00:00:00Z",
+      "premium_style": "PREMIUM_PAID",
+      "settlement": "PHYSICAL",
+      "source": "synthetic test"
+    }
+  ],
+  "quotes": [
+    {
+      "instrument_id": "NQM6",
+      "bid": 104.75,
+      "ask": 105.25,
+      "time_utc": "2026-01-01T00:00:00Z",
+      "source": "synthetic test",
+      "currency": "USD"
+    },
+    {
+      "instrument_id": "opt",
+      "bid": 7.8711932862462515,
+      "ask": 7.891193286246251,
+      "time_utc": "2026-01-01T00:00:00Z",
+      "source": "synthetic test",
+      "currency": "USD"
+    }
+  ],
+  "positions": [
+    {
+      "position_id": "f",
+      "contract_id": "NQM6",
+      "signed_qty": 1
+    },
+    {
+      "position_id": "o",
+      "contract_id": "opt",
+      "signed_qty": 2,
+      "rate": 0.04
+    }
+  ],
+  "scenarios": {
+    "down": {
+      "calendar_days": 0,
+      "underlying_point_shocks": {
+        "NQM6": -10
+      },
+      "vol_point_shocks": {
+        "NQM6": 5
+      },
+      "rate_bp_shock": 10
+    }
+  }
+}

@@ -1,0 +1,28 @@
+name: GS Quant derivatives research (synthetic regression)
+on:
+  push:
+    paths:
+      - 'derivatives_risk.py'
+      - 'derivatives_review.py'
+      - 'gs_quant_component.py'
+      - 'quant_risk_extensions.py'
+      - 'tools/derivatives_model_audit.py'
+      - 'tests/test_derivatives_risk.py'
+      - 'tests/test_quant_risk_extensions.py'
+      - '.github/workflows/gsquant-derivatives.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy pandas scipy matplotlib pytest
+      - run: python -m py_compile derivatives_risk.py derivatives_review.py gs_quant_component.py
+      - run: python -m pytest -q
+      - run: python -m tools.derivatives_model_audit

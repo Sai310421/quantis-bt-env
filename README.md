@@ -94,3 +94,9 @@ Pine v5/v6 -> Pine Parser -> repaint/lookahead/bar-confirmation gate
 ```
 
 The gate fails closed for `request.security(...lookahead_on)` and for strategy-order sources whose bar-confirmation semantics are unresolved. Pine raw source, security-call metadata, timeframes and repaint-risk inventory are retained in the common IR. MQL remains the primary source path.
+
+## GS Quant component research: futures and options
+See [offline derivatives analytics](docs/GS_QUANT_DERIVATIVES.md).
+This isolated research extension adds dated futures settlement/roll/fee calculations,
+option pricing/Greeks/IV and nonlinear risk scenarios without a Marquee API or
+changing the Raw Bid/Ask Tick execution backtest path. No order authority.
