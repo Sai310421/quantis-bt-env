@@ -1,42 +1,76 @@
-name: QUANTIS Source Bundle
+name: QUANTIS Source Bundle (existing Nautilus runtime)
 on:
   workflow_dispatch:
     inputs:
       source_path:
-        description: 'MQL source path committed in this repository'
+        description: "Committed MQL/Pine strategy source relative to repository root"
         required: true
         type: string
       symbol:
-        default: XAUUSD
-        required: true
+        description: "Optional explicit symbol; omitted means resolve from source and registry"
+        required: false
         type: string
       timeframe:
-        default: M1
-        required: true
+        description: "Optional explicit timeframe; omitted means resolve from source and registry"
+        required: false
         type: string
 permissions:
   contents: read
 jobs:
   build-bundle:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      QUANTIS_SOURCE_PATH: ${{ inputs.source_path }}
+      QUANTIS_SYMBOL: ${{ inputs.symbol }}
+      QUANTIS_TIMEFRAME: ${{ inputs.timeframe }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - name: Build fidelity-gated runtime bundle
+      - name: Compile with canonical source hash and fidelity gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          repo = Path.cwd().resolve()
+          source = (repo / os.environ["QUANTIS_SOURCE_PATH"]).resolve()
+          if not source.is_file() or not source.is_relative_to(repo):
+              raise SystemExit("SOURCE_PATH_MUST_BE_COMMITTED_REPO_FILE")
+          cmd = [sys.executable, "quantis_compile.py", str(source), "--out", "quantis_bundle"]
+          if os.environ.get("QUANTIS_SYMBOL"):
+              cmd.extend(["--symbol", os.environ["QUANTIS_SYMBOL"]])
+          if os.environ.get("QUANTIS_TIMEFRAME"):
+              cmd.extend(["--timeframe", os.environ["QUANTIS_TIMEFRAME"]])
+          subprocess.run(cmd, check=True)
+          PY
+      - name: Confirm immutable bundle and explicit semantic blockers
         run: |
           python - <<'PY'
-          import os
-          from source_pipeline import analyze_source
-          from nautilus_adapter import build_nautilus_strategy
-          from runtime_bridge import write_bundle
-          src="${{ inputs.source_path }}"
-          ir=analyze_source(src)
-          compiled=build_nautilus_strategy(ir)
-          write_bundle(ir,compiled["source"],"quantis_bundle","${{ inputs.symbol }}","${{ inputs.timeframe }}")
+          import json, hashlib
+          from pathlib import Path
+          b = Path("quantis_bundle")
+          required = ["generated_strategy.py", "runtime_contract.json", "strategy_ir.json", "compile_evidence.json"]
+          if not all((b / x).is_file() for x in required):
+              raise SystemExit("INCOMPLETE_SOURCE_BUNDLE")
+          evidence = json.loads((b / "compile_evidence.json").read_text())
+          contract = json.loads((b / "runtime_contract.json").read_text())
+          source_digest = hashlib.sha256((b / "generated_strategy.py").read_bytes()).hexdigest()
+          if source_digest != contract.get("strategy_sha256") or source_digest != evidence.get("generated_strategy_sha256"):
+              raise SystemExit("GENERATED_STRATEGY_HASH_MISMATCH")
+          if evidence.get("conversion_fidelity") is not None and evidence["conversion_fidelity"] != 1.0:
+              raise SystemExit("INVALID_SEMANTIC_FIDELITY")
+          if not evidence.get("conversion_fidelity_basis"):
+              raise SystemExit("SEMANTIC_FIDELITY_PROVENANCE_MISSING")
+          if contract.get("catalog_certification") != "UNVERIFIED_UNTIL_LOCAL_MANIFEST_AUDIT":
+              raise SystemExit("DATA_CERTIFICATION_MUST_BE_AUDITED_AT_RUNTIME")
+          print("SOURCE_BUNDLE_READY_FOR_DIAGNOSTIC_RUNTIME_NOT_ACCEPTANCE", flush=True)
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: quantis-bundle-${{ github.run_id }}
           path: quantis_bundle/
           retention-days: 90
+          if-no-files-found: error
