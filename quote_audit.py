@@ -45,4 +45,4 @@ def scan_quote_parquet(root, instrument_id="XAUUSD.SIM"):
     if any(a[1]>b[0] for a,b in zip(file_intervals,file_intervals[1:])):
         raise ValueError('quote_file_intervals_overlap')
     if not total:raise ValueError('quote_events_missing')
-    return {'ticks':total,'first_ts_ns':first,'last_ts_ns':last,'utc_trading_dates':sorted(days),'hour_count':len(hours)}
+    return {'ticks':total,'first_ts_ns':first,'last_ts_ns':last,'utc_trading_dates':sorted(days),'hour_count':len(hours),'utc_quote_hours':sorted(hours)}

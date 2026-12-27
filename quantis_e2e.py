@@ -83,7 +83,7 @@ def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted
     required_evidence=("source_sha256","strategy_ir_sha256","generated_strategy_sha256","raw_event_count","engine","engine_version","cost_model","catalog_identity","covered_interval","order_count","fill_count","conversion_fidelity","units_per_lot","trade_count","symbol","timeframe")
     for k in required_evidence:
         if not run.get(k):reasons.append(k+"_missing")
-    if run.get("catalog_certification",{}).get("status")!="CERTIFIED" or run.get("catalog_certification",{}).get("independent_quote_scan") is not True or run.get("catalog_certification",{}).get("source_archive_digest_verified") is not True:reasons.append("catalog_certification_missing")
+    if run.get("catalog_certification",{}).get("status")!="CERTIFIED" or run.get("catalog_certification",{}).get("independent_quote_scan") is not True or run.get("catalog_certification",{}).get("source_archive_digest_verified") is not True or not run.get("catalog_certification",{}).get("verified_open_hour_count"):reasons.append("catalog_certification_missing")
     # Research mirrors may provide useful diagnostic runs but cannot be promoted.
     # These checks are separate from the last-stage MT5 trade-by-trade comparison.
     if run.get("research_mode") is True:reasons.append("research_mode_not_certified")

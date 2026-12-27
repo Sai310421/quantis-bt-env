@@ -26,7 +26,7 @@ def tree_digest(root):
                 h.update(chunk)
     return h.hexdigest()
 
-def audit_master_catalog(index_path, chunk_root, *, required_days=90, trusted_archive_digests=None, archive_root=None, trusted_catalog_digests=None):
+def audit_master_catalog(index_path, chunk_root, *, required_days=90, trusted_archive_digests=None, archive_root=None, trusted_catalog_digests=None, trusted_open_hours=None):
     index=json.loads(Path(index_path).read_text(encoding="utf-8"))
     if index.get("status")!="CERTIFIED":
         raise CatalogGateError("catalog_not_certified:"+str(index.get("status")))
@@ -38,7 +38,7 @@ def audit_master_catalog(index_path, chunk_root, *, required_days=90, trusted_ar
     if not index.get("dataset_id"):raise CatalogGateError("dataset_identity_missing")
     if not chunks or set(chunks)!={"a","b","c","d"}:
         raise CatalogGateError("four_chunk_inventory_required")
-    actual=[];all_days=set();total=0
+    actual=[];all_days=set();all_hours=set();total=0
     for name in "abcd":
         expected=chunks[name]
         directory=Path(chunk_root)/("xauusd-mirror-v4-"+name)
@@ -86,6 +86,7 @@ def audit_master_catalog(index_path, chunk_root, *, required_days=90, trusted_ar
             raise CatalogGateError("source_archive_digest_mismatch:"+name)
         if (trusted_catalog_digests or {}).get(name)!=digest:
             raise CatalogGateError("independent_catalog_derivation_pin_missing_or_mismatch:"+name)
+        all_hours.update(scanned["utc_quote_hours"])
         all_days.update(days)
         total+=ticks
         print(f"CATALOG_HEARTBEAT chunk={name} cumulative_ticks={total} unique_utc_days={len(all_days)}",flush=True)
@@ -95,13 +96,21 @@ def audit_master_catalog(index_path, chunk_root, *, required_days=90, trusted_ar
         raise CatalogGateError("overlapping_chunk_intervals")
     if len(all_days)<required_days:
         raise CatalogGateError("insufficient_observed_trading_days:"+str(len(all_days)))
+    # UTC epoch-hour set is obtained independently of this index and the quote files.
+    # A day with even a single quote does not prove full-session coverage.
+    if not isinstance(trusted_open_hours,(list,tuple,set)) or not trusted_open_hours or any(type(x) is not int for x in trusted_open_hours):
+        raise CatalogGateError("independent_market_open_hour_inventory_required")
+    expected_hours=set(trusted_open_hours)
+    if all_hours!=expected_hours:
+        missing=sorted(expected_hours-all_hours);unexpected=sorted(all_hours-expected_hours)
+        raise CatalogGateError(f"market_hour_coverage_mismatch:missing={len(missing)}:unexpected={len(unexpected)}:first_missing={missing[:10]}:first_unexpected={unexpected[:10]}")
     if total!=int(index.get("total_ticks",0)):
         raise CatalogGateError("index_total_tick_count_mismatch")
     return {"status":"CERTIFIED","symbol":"XAUUSD","kind":"RAW_BIDASK",
             "observed_trading_days":len(all_days),"raw_event_count":total,
             "first_ts_ns":actual[0][0],"last_ts_ns":actual[-1][1],
             "catalog_identity":index.get("dataset_id"),"ohlc_fallback":False,
-            "independent_quote_scan":True,"source_archive_digest_verified":True}
+            "independent_quote_scan":True,"source_archive_digest_verified":True,"verified_open_hour_count":len(expected_hours)}
 
 if __name__=="__main__":
     import argparse
@@ -112,5 +121,6 @@ if __name__=="__main__":
     ap.add_argument("--trusted-archive-digests",required=True)
     ap.add_argument("--archive-root",required=True)
     ap.add_argument("--trusted-catalog-digests",required=True)
+    ap.add_argument("--trusted-open-hours",required=True,help="Independently verified UTC epoch-hour JSON list")
     a=ap.parse_args()
-    print(json.dumps(audit_master_catalog(a.index,a.chunks,required_days=a.required_days,trusted_archive_digests=json.loads(Path(a.trusted_archive_digests).read_text()),archive_root=a.archive_root,trusted_catalog_digests=json.loads(Path(a.trusted_catalog_digests).read_text())),indent=2))
+    print(json.dumps(audit_master_catalog(a.index,a.chunks,required_days=a.required_days,trusted_archive_digests=json.loads(Path(a.trusted_archive_digests).read_text()),archive_root=a.archive_root,trusted_catalog_digests=json.loads(Path(a.trusted_catalog_digests).read_text()),trusted_open_hours=json.loads(Path(a.trusted_open_hours).read_text())),indent=2))

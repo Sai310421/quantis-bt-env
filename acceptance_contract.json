@@ -93,7 +93,8 @@
     "reference_oracle_cannot_be_primary_evidence": true,
     "independent_quote_inventory_required": true,
     "hash_bound_validation_evidence_required": true,
-    "independent_acceptance_attestation_required": true
+    "independent_acceptance_attestation_required": true,
+    "independent_market_open_hour_inventory_required": true
   },
   "generic_acceptance_classes": [
     "simple_single_position",

@@ -33,7 +33,7 @@ def main():
  if missing:errors.append("acceptance_metrics_missing:"+",".join(sorted(missing)))
  if ac.get("phase_gate_contract")!="docs/PHASE_GATE_CONTRACT.md":errors.append("phase_gate_contract_not_bound")
  if ac.get("final_pass",{}).get("zero_new_defects_required") is not True:errors.append("zero_new_defects_gate_missing")
- for k in ("units_per_lot_missing_blocks_pass","less_than_90_observed_trading_days_blocks_pass","reference_oracle_cannot_be_primary_evidence","independent_quote_inventory_required","hash_bound_validation_evidence_required","independent_acceptance_attestation_required"):
+ for k in ("units_per_lot_missing_blocks_pass","less_than_90_observed_trading_days_blocks_pass","reference_oracle_cannot_be_primary_evidence","independent_quote_inventory_required","hash_bound_validation_evidence_required","independent_acceptance_attestation_required","independent_market_open_hour_inventory_required"):
   if ac.get("fail_closed",{}).get(k) is not True:errors.append("fail_closed_missing:"+k)
  if ac.get("rebates_in_performance") is not False or "cashback" in ac.get("required_costs",[]):errors.append("cashback_policy_conflict")
  if errors:

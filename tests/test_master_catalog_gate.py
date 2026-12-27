@@ -6,6 +6,9 @@ import pyarrow.parquet as pq
 import pytest
 from master_catalog_gate import audit_master_catalog,tree_digest,CatalogGateError
 
+def _trusted_hours():
+    return [int((datetime(2026,1,1,12,tzinfo=timezone.utc)+timedelta(days=i)).timestamp())//3600 for i in range(92)]
+
 def _fixture(tmp_path):
     chunks={}; pins={}; archives=tmp_path/"archives";archives.mkdir()
     root=tmp_path/"catalog"
@@ -36,7 +39,7 @@ def _fixture(tmp_path):
 
 def test_certified_fixture_requires_real_file_hash_and_unique_trading_days(tmp_path):
     path,root,_,pins,archives=_fixture(tmp_path)
-    result=audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+    result=audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
     assert result["status"]=="CERTIFIED"
     assert result["observed_trading_days"]==92
     assert result["raw_event_count"]==92
@@ -47,20 +50,20 @@ def test_research_only_index_fails_even_with_matching_chunks(tmp_path):
     index["status"]="RESEARCH_NOT_CERTIFIED"
     path.write_text(json.dumps(index))
     with pytest.raises(CatalogGateError,match="catalog_not_certified"):
-        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
 
 def test_missing_shard_files_fail_closed(tmp_path):
     path,root,_,pins,archives=_fixture(tmp_path)
     (root/"xauusd-mirror-v4-a"/"data"/"quote_tick"/"XAUUSD.SIM"/"quotes.parquet").unlink()
     with pytest.raises(CatalogGateError,match="catalog_hash_mismatch"):
-        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
 
 def test_unverified_open_hour_fails(tmp_path):
     path,root,index,pins,archives=_fixture(tmp_path)
     index["unverified_open_hours"]=1
     path.write_text(json.dumps(index))
     with pytest.raises(CatalogGateError,match="unverified_open_hours"):
-        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
 
 def test_count_only_days_not_accepted(tmp_path):
     path,root,_,pins,archives=_fixture(tmp_path)
@@ -70,7 +73,7 @@ def test_count_only_days_not_accepted(tmp_path):
     m["utc_trading_days_present"]=23
     p.write_text(json.dumps(m))
     with pytest.raises(CatalogGateError,match="unique_trading_day_inventory_missing"):
-        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
 
 
 def test_manifest_counts_cannot_replace_real_quotes(tmp_path):
@@ -79,9 +82,16 @@ def test_manifest_counts_cannot_replace_real_quotes(tmp_path):
     m=json.loads(mp.read_text());m["ticks"]+=1;index["chunks"]["a"]["ticks"]+=1;index["total_ticks"]+=1
     mp.write_text(json.dumps(m));path.write_text(json.dumps(index))
     with pytest.raises(CatalogGateError,match="independent_quote_inventory_mismatch"):
-        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()})
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=_trusted_hours())
 
 def test_catalog_without_independent_archive_pins_is_blocked(tmp_path):
     path,root,_,pins,archives=_fixture(tmp_path)
     with pytest.raises(CatalogGateError,match="source_archive_authentication_missing"):
         audit_master_catalog(path,root)
+
+
+def test_day_count_is_not_hour_coverage(tmp_path):
+    path,root,_,pins,archives=_fixture(tmp_path)
+    claimed_hours=_trusted_hours()+[_trusted_hours()[0]+1]
+    with pytest.raises(CatalogGateError,match="market_hour_coverage_mismatch:missing=1"):
+        audit_master_catalog(path,root,trusted_archive_digests=pins,archive_root=archives,trusted_catalog_digests={k:v["catalog_sha256"] for k,v in json.loads(path.read_text())["chunks"].items()},trusted_open_hours=claimed_hours)
