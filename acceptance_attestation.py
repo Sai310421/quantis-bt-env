@@ -16,7 +16,7 @@ def binding(run):
     fields=('run_id','source_sha256','strategy_ir_sha256','generated_strategy_sha256',
             'catalog_identity','covered_interval','engine','engine_version','symbol','timeframe',
             'raw_event_count','order_count','fill_count','trade_count','units_per_lot',
-            'observed_trading_days','cost_model','swap_gate','execution_assumptions',
+            'observed_trading_days','cost_model','swap_gate','execution_assumptions','broker_profile_reference','broker_cost_reconciliation',
             'selection_provenance','oos_lock_manifest','trades','equity','total_cost','metrics','wfa','oos','monte_carlo')
     return canonical_sha({k:run.get(k) for k in fields})
 

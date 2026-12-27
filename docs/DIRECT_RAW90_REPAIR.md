@@ -29,3 +29,16 @@ audit with `python direct_catalog_gate.py --help`. Pins must be received
 independently of the supplied files. Candidate artifacts are not automatically
 promoted or substituted for the current registry. Final E2E and MT5 parity
 remain unaccepted.
+
+
+## Historical broker evidence (separate from source data)
+The finalizer now requires an independently pinned `broker-historical-cost/1`
+JSON with symbol/account currency/type, complete dated commission and leverage
+intervals, the actual rollover timestamps and signed USD-per-lot long/short
+charges, and source references. A zero rate must be explicitly evidenced.
+Every realized trade uses fill-price PnL (spread and simulated slippage already
+in the fills) minus commission and signed swap. No cashback is included.
+The gate validates ledger arithmetic but does not certify runtime margin
+application, true broker fill behavior, or MT5 equivalence. The profile and
+reconciliation are bound into final independent acceptance attestation.
+A profile with assumed or current-only rates cannot be used as historical proof.

@@ -71,7 +71,7 @@ def dashboard(run,path):
     a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","daily_return","weekly_return","monthly_return","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae_price","mfe_price","expectancy","cvar"]
     a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
-def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted_attestation_sha256=None):
+def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted_attestation_sha256=None,trusted_broker_profile_sha256=None):
     out=Path(out_dir);out.mkdir(parents=True,exist_ok=True)
     run.setdefault("run_id","quantis-"+uuid.uuid4().hex)
     run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"),evidence_root=evidence_root,run_id=run["run_id"]);run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"),evidence_root=evidence_root,run_id=run["run_id"],wfa_result=run["wfa"]);run["monte_carlo"]=mc(run["trades"])
@@ -101,6 +101,12 @@ def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted
         reasons.append("raw_event_count_invalid")
     if not run.get("catalog_identity"):reasons.append("catalog_identity_missing")
 
+    from broker_cost_gate import verify_broker_costs
+    run.pop("broker_cost_reconciliation",None)
+    try:
+        run["broker_cost_reconciliation"]=verify_broker_costs(run,evidence_root,run.get("broker_profile_reference"),trusted_broker_profile_sha256)
+    except (ValueError,TypeError,KeyError,OSError,AttributeError) as exc:
+        reasons.append("broker_cost_evidence_invalid:"+str(exc))
     if run.get("swap_gate",{}).get("ready") is not True:reasons.append("swap_schedule_required")
     if run.get("observed_trading_days",0)<90:reasons.append("insufficient_observed_trading_days")
     if run.get("trade_count")!=len(run.get("trades",[])):reasons.append("trade_count_mismatch")

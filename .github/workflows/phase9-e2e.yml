@@ -14,6 +14,7 @@ on:
       - 'runtime_bridge.py'
       - 'registered_data.py'
       - 'cost_model.py'
+      - 'broker_cost_gate.py'
       - 'quantis_e2e.py'
       - 'master_catalog_gate.py'
       - 'direct_catalog_gate.py'
@@ -44,7 +45,7 @@ jobs:
       # A green status is strictly STATIC_READINESS, not EVIDENCE_COMPLETE.
       - name: Static and regression gates
         run: |
-          python -m py_compile direct_catalog_gate.py evidence_gate.py validation_gate.py quote_audit.py acceptance_attestation.py master_catalog_gate.py mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
+          python -m py_compile broker_cost_gate.py direct_catalog_gate.py evidence_gate.py validation_gate.py quote_audit.py acceptance_attestation.py master_catalog_gate.py mql_parser.py control_flow.py ir_builder.py semantic_compiler.py gold_dip_harvest_lowering.py runtime_bridge.py registered_data.py cost_model.py quantis_e2e.py quantis_compile.py tools/phase_gate_audit.py
           python tools/phase_gate_audit.py
           python -m pytest -q --ignore=tests/test_direct_catalog_gate.py
           python -m pytest -q tests/test_direct_catalog_gate.py -k 'not nautilus_writer_roundtrip'
