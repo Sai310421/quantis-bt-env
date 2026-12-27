@@ -30,6 +30,7 @@ Optionally add `--audit-manifest evidence/audit_manifest.json` with hashes of pa
   "schema": "QUANTIS_DESK_PLAN_V1",
   "registered_utc": "2026-12-01T00:00:00Z",
   "validation_sessions": ["all sorted unique UTC trading dates in actual validation cohort"],
+  "session_close_utc": {"each declared session": "exact scheduled mark timestamp in UTC"},
   "reserved_oos_start": "2026-04-02",
   "min_days": 60,
   "min_trades": 100,
@@ -52,7 +53,7 @@ Declare actual sessions, not the placeholder. Use the same data/time basis for a
 Actual config/evaluation/failure files are hash-checked; mismatches, duplicates and unknown attempts block. A configuration hash must be embedded in the evaluation artifact by the runner, not invented after execution.
 
 ### Existing QUANTIS artifact adapter contract
-`quantis_e2e.finalize(run, out_dir)` preserves run metadata in evaluation.json. Runtime exporter must supply actual trial_config_sha256, data.kind=RAW_BIDASK, data.ohlc_fallback=false, equity_net_of_costs=true, cost_complete=true, cost_model.rebates_in_performance=false (or nested model), swap_gate.ready=true **only when actually proven**, raw_event_count, engine, source/IR/generated strategy SHA256, run_id, initial_balance, total_cost and complete equity/trades. Do not synthesize these fields from historical uncertified runs. Equity must be consistently net of commissions, swap, spread/fill and slippage, with UTC timestamps and end-of-session coverage for each declared session. The adapter validates that every trade entry and exit is inside validation sessions; no reserved OOS rows allowed. Explicit zero-trade result is not statistically eligible. Existing missing runtime provenance stays BLOCKED; this gate does not validate actual catalog bytes or certify the costs itself.
+`quantis_e2e.finalize(run, out_dir)` preserves run metadata in evaluation.json. Runtime exporter must supply actual trial_config_sha256, data.kind=RAW_BIDASK, data.ohlc_fallback=false, equity_net_of_costs=true, cost_complete=true, cost_model.rebates_in_performance=false (or nested model), swap_gate.ready=true **only when actually proven**, raw_event_count, engine, source/IR/generated strategy SHA256, run_id, initial_balance, initial_equity_utc, initial_positions_flat=true, total_cost and complete equity/trades. Do not synthesize these fields from historical uncertified runs. Equity must be consistently net of commissions, swap, spread/fill and slippage, with UTC timestamps and an exact closing mark at each predeclared session_close_utc timestamp (not merely an intraday observation). The initial equity timestamp and flat boundary must be real, preceding the first closing mark. Calendar/mark schedules are venue-specific and cannot be inferred from calendar days. The adapter validates that every trade entry and exit is inside validation sessions; no reserved OOS rows allowed. Explicit zero-trade result is not statistically eligible. Existing missing runtime provenance stays BLOCKED; this gate does not validate actual catalog bytes or certify the costs itself.
 
 ### Audit manifest and log contract
 Manifest: expected and actual file references (path, sha256), sessions (sorted UTC dates), optional hac_lag and min_days (>=30).

@@ -19,13 +19,13 @@ class DeskTest(unittest.TestCase):
         self.config_sha=sha(self.config)
         self.spec={"trial_id":"t1","strategy_id":"s1","config_sha256":self.config_sha,"config_path":"config.json"}
         self.plan={"schema":"QUANTIS_DESK_PLAN_V1","validation_sessions":self.days,"reserved_oos_start":self.asof,
-                   "registered_utc":"2026-12-01T00:00:00Z","min_days":60,"min_trades":100,
+                   "session_close_utc":{d:d+"T23:59:00Z" for d in self.days},"registered_utc":"2026-12-01T00:00:00Z","min_days":60,"min_trades":100,
                    "family_alpha":.05,"hac_lag":5,"trials":[self.spec]}
         self.run={"run_id":"r1","trial_config_sha256":self.config_sha,"engine":"NautilusTrader","raw_event_count":1000,
                   "data":{"kind":"RAW_BIDASK","ohlc_fallback":False},"equity_net_of_costs":True,"cost_complete":True,
                   "cost_model":{"rebates_in_performance":False},"swap_gate":{"ready":True},"total_cost":2.,
                   "source_sha256":"a"*64,"strategy_ir_sha256":"b"*64,"generated_strategy_sha256":"c"*64,
-                  "initial_balance":1000.,
+                  "initial_balance":1000.,"initial_equity_utc":"2026-01-01T00:00:00Z","initial_positions_flat":True,
                   "equity":[{"time":d+"T23:59:00Z","equity":float(e)} for d,e in zip(self.days,1000*np.cumprod(1+self.returns))],
                   "trades":[{"entry_time":d+"T01:00:00Z","exit_time":d+"T02:00:00Z","pnl":1.} for d in self.days for _ in range(2)]}
         self.evidence={"run_id":"r1","path":"evaluation.json","price_basis":"RAW_BIDASK","ohlc_fallback":False,
@@ -89,6 +89,12 @@ class DeskTest(unittest.TestCase):
         j,_,_=self.check();self.assertEqual(j["status"],"BLOCKED")
     def test_missing_session(self):
         self.run["equity"].pop(3)
+        j,_,_=self.check();self.assertEqual(j["status"],"BLOCKED")
+    def test_incomplete_session_endpoint(self):
+        self.run["equity"][3]["time"]=self.days[3]+"T12:00:00Z"
+        j,_,_=self.check();self.assertEqual(j["status"],"BLOCKED")
+    def test_initial_positions(self):
+        self.run["initial_positions_flat"]=False
         j,_,_=self.check();self.assertEqual(j["status"],"BLOCKED")
     def test_constant_no_significance(self):
         self.assertIsNone(hac_mean([.01]*90,5)["z"])

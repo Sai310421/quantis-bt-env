@@ -87,7 +87,7 @@ def ewma_asof(returns, days, asof, decay=.94, annual=ANNUAL):
     return math.sqrt(annual * variance)
 
 
-def extract_run(run, days, evidence, config_sha256):
+def extract_run(run, days, closes, evidence, config_sha256):
     """Read existing QUANTIS evaluation.json. Equity is required net of all costs.
     External data/cost certificates are not invented; this is a research review.
     """
@@ -116,18 +116,25 @@ def extract_run(run, days, evidence, config_sha256):
     require(isinstance(run.get("equity"), list) and isinstance(run.get("trades"), list), "run_data_missing")
     initial = num(run["initial_balance"])
     require(initial > 0, "initial_balance_invalid")
+    initial_at = utc(run["initial_equity_utc"])
+    require(initial_at < utc(closes[days[0]]) and run.get("initial_positions_flat") is True,
+            "initial_equity_or_position_boundary")
+    require(initial_at.date().isoformat() <= days[0], "initial_equity_boundary")
     last = {}
-    prev = None
+    last_times = {}
+    prev = initial_at
     for row in run["equity"]:
         t = utc(row["time"])
         require(prev is None or t > prev, "equity_time_not_strict")
         prev = t
         key = t.date().isoformat()
-        require(key in days, "equity_outside_validation_sessions")
+        require(key in closes and t <= utc(closes[key]), "equity_outside_validation_sessions")
         eq = num(row["equity"])
         require(eq > 0, "nonpositive_equity")
         last[key] = eq
-    require(set(last) == set(days), "equity_session_coverage")
+        last_times[key] = t
+    require(set(last) == set(days) and all(last_times[d] == utc(closes[d]) for d in days),
+            "equity_session_close_coverage")
     returns = []
     balance = initial
     for d in days:
@@ -137,7 +144,8 @@ def extract_run(run, days, evidence, config_sha256):
     require(run.get("trade_count", len(trades)) == len(trades), "trade_count_mismatch")
     for row in trades:
         enter, exit = utc(row["entry_time"]), utc(row["exit_time"])
-        require(enter <= exit and enter.date().isoformat() in days and exit.date().isoformat() in days,
+        require(initial_at <= enter <= exit and enter.date().isoformat() in closes and exit.date().isoformat() in closes
+                and enter <= utc(closes[enter.date().isoformat()]) and exit <= utc(closes[exit.date().isoformat()]),
                 "trade_outside_validation_sessions")
         num(row["pnl"])
     return returns, len(trades)
@@ -148,6 +156,9 @@ def judge(plan_path, ledger_path, root):
     require(plan.get("schema") == "QUANTIS_DESK_PLAN_V1", "plan_schema")
     require(ledger.get("plan_sha256") == sha(plan_path), "plan_hash_mismatch")
     days = sessions(plan["validation_sessions"])
+    closes = plan["session_close_utc"]
+    require(set(closes) == set(days) and all(utc(closes[d]).date().isoformat()==d for d in days),
+            "session_close_calendar_mismatch")
     require(date.fromisoformat(plan["reserved_oos_start"]) > date.fromisoformat(days[-1]),
             "oos_overlap")
     registered = utc(plan["registered_utc"])
@@ -187,7 +198,7 @@ def judge(plan_path, ledger_path, root):
             seen_hash.add(evidence["sha256"])
             seen_run.add(evidence["run_id"])
             try:
-                returns, n = extract_run(json.loads(path.read_text()), days, evidence, spec["config_sha256"])
+                returns, n = extract_run(json.loads(path.read_text()), days, closes, evidence, spec["config_sha256"])
                 stats = hac_mean(returns, lag)
                 corrected = None if stats["p_one_sided"] is None else min(1., len(ids)*stats["p_one_sided"])
                 row.update(stats, trades=n, sessions=len(days), p_bonferroni=corrected,
