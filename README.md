@@ -94,3 +94,9 @@ Pine v5/v6 -> Pine Parser -> repaint/lookahead/bar-confirmation gate
 ```
 
 The gate fails closed for `request.security(...lookahead_on)` and for strategy-order sources whose bar-confirmation semantics are unresolved. Pine raw source, security-call metadata, timeframes and repaint-risk inventory are retained in the common IR. MQL remains the primary source path.
+
+## Trading Desk research review (Orca / BoA)
+The [Trading Desk review](docs/TRADING_DESK_REVIEW.md) consumes existing QUANTIS
+validation-only evaluation artifacts to screen all registered trials, calculate
+capped correlation-aware research allocations, and audit paired demo execution.
+It is an independent research gate, never a production approval or an order path.
