@@ -36,6 +36,7 @@ def test_compile_produces_unverified_semantic_fidelity(monkeypatch, tmp_path):
     quantis_compile.main()
     evidence = json.loads((out / "compile_evidence.json").read_text(encoding="utf-8"))
     assert evidence["compiler_profile"] == "DIRECT_INTENT_V1"
+    assert (out / "source_original.bin").read_bytes() == source.read_bytes()
     assert evidence["conversion_fidelity"] is None
     assert evidence["ir_structural_score_pct"] == 85.0
     assert evidence["conversion_fidelity_basis"] == "SEMANTIC_EQUIVALENCE_UNVERIFIED"
