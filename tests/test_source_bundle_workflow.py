@@ -25,7 +25,7 @@ def test_bundle_contains_all_runtime_evidence():
     src=WORKFLOW.read_text(encoding="utf-8")
     assert all(name in src for name in (
         "generated_strategy.py","runtime_contract.json",
-        "strategy_ir.json","compile_evidence.json",
+        "strategy_ir.json","compile_evidence.json","source_original.bin",
     ))
     assert "if-no-files-found: error" in src
 
@@ -33,6 +33,7 @@ def test_bundle_contains_all_runtime_evidence():
 def test_boa_cross_chat_evidence_chain_recomputes_all_three_hashes():
     src=WORKFLOW.read_text(encoding="utf-8")
     assert "SOURCE_ORIGINAL_HASH_MISMATCH" in src
+    assert "source_original.bin" in src
     assert "STRATEGY_IR_HASH_MISMATCH" in src
     assert "GENERATED_STRATEGY_HASH_MISMATCH" in src
     assert 'evidence.get("source_sha256")' in src
