@@ -14,6 +14,7 @@ def main():
  if compiled["profile"]=="GOLD_DIP_HARVEST_V1" and source_sha!=CANONICAL_SOURCE_SHA256:
   raise SystemExit(f"CANONICAL_SOURCE_SHA_MISMATCH:{source_sha}")
  out=Path(a.out);contract=write_bundle(ir,compiled["source"],out,a.symbol,a.timeframe,a.units_per_lot)
+ (out/"source_original.bin").write_bytes(raw)
  evidence={"source_sha256":source_sha,"canonical_source_sha256":CANONICAL_SOURCE_SHA256 if compiled["profile"]=="GOLD_DIP_HARVEST_V1" else None,
   "strategy_ir_sha256":hashlib.sha256((out/"strategy_ir.json").read_bytes()).hexdigest(),"generated_strategy_sha256":contract["strategy_sha256"],
   "compiler_profile":compiled["profile"],
