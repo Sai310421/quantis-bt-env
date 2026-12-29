@@ -14,6 +14,32 @@ Every phase MUST pass all seven checks before the next phase can be promoted:
 
 Any failure invalidates this phase and all downstream evidence. Apply the Ralph loop from the earliest responsible phase.
 
+## Readiness versus full historical acceptance (2026-12-30)
+
+The phase table below defines **full acceptance exits**, not the execution
+order for incomplete software. Apply the two-stage ordering in
+`docs/ACCEPTANCE_CONTRACT.md` section 1.1:
+
+| Implementation/readiness stage (A) | Allowed before the full historical BT | Empirical formal gate deferred to Stage B |
+|---|---|---|
+| Parsing / IR / compiler | Real-source SHA binding, fail-closed semantic coverage, fixture and differential smoke | Cross-strategy, full-data semantic and execution acceptance |
+| Raw data | Original acquisition, receipt/BI5 inventory, catalog certification, 90 trading-day coverage | Historical strategy replay on the accepted catalog |
+| Nautilus runtime and broker costs | Order/fill/state machine, units, spread, margin/HMR, swap/funding implementation and bounded test fixtures | 90-day execution; empirical cost, HMR and swap reconciliation |
+| WFA, OOS and Monte Carlo | Window scheduler, immutable OOS lock, deterministic seed, no-lookahead regression | Genuine optimization/replay, untouched OOS and MC on real accepted trades |
+| Metrics and dashboard | Calculations, schema, provenance, visual smoke tests, heartbeat/checkpoint | Real same-run dashboard, formal internal E2E and independent attestation |
+| MT5 final reconciliation | Comparison specification and test harness only | Final external trade-by-trade check after internal PASS |
+
+The absence of a full historical run is **DEFERRED_BY_DESIGN**, not a failed
+implementation gate, until every Stage-A readiness prerequisite has been
+verified. A failed readiness test, missing certified data or unsupported
+MQL semantic lowering is still a real Stage-A blocker.
+
+The universal phase gate's seventh check (execution evidence) means
+**bounded next-component consumption or fixture integration evidence in
+Stage A**, and full historical data evidence only in Stage B. A static
+test alone cannot certify the finished trading pipeline. Do not retroactively
+reclassify Stage-A fixture/smoke evidence as Stage-B empirical acceptance.
+
 ## Phase ownership and exit gates
 
 | Phase | Owns | Exit gate |
