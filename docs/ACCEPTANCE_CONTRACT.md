@@ -30,7 +30,7 @@ requirement to run costly historical backtests during incomplete development.
 **Stage A — implementation readiness (no formal 90-day strategy backtest):**
 1. MQL parser, typed IR, source identity and semantic lowering, with explicit
    fail-closed blockers and heterogeneous fixture coverage.
-2. Raw Bid/Ask 90-trading-day acquisition, missing-hour repair, original archive
+2. Raw Bid/Ask acquisition (90 trading days by default, 89 authenticated complete trading sessions accepted as a user-approved fallback), missing-hour repair, original archive
    authentication, registered catalog identity and independent market-open-hour
    certification. Data integrity scans are allowed here; they are not a trading BT.
 3. Existing Nautilus order/fill/state runtime, costs, Exness HMR/margin, slippage,
@@ -43,7 +43,7 @@ requirement to run costly historical backtests during incomplete development.
 
 **Stage B — final validation (begins only after ALL Stage A readiness gates pass):**
 5. Execute the first complete Nautilus historical Raw Bid/Ask run over at least
-   90 authenticated trading days, with broker-realistic spread, commission,
+   90 authenticated trading days (or the expressly accepted 89 complete-session fallback), with broker-realistic spread, commission,
    slippage, swap/funding, HMR/margin and cashback exclusion. Preserve order,
    fill, position, equity and cost ledgers with reproducible run identity.
 6. Execute actual cost-inclusive WFA and untouched OOS from the accepted
@@ -59,7 +59,7 @@ its upstream Stage-A readiness is incomplete. Genuine failed implementations,
 missing data, failed tests and certification defects in Stage A are still
 recorded as blocked or unfinished, never disguised as intentional deferral.
 
-The gate for Stage B is a verified Stage-A readiness report, **not a calendar
+An 89-day fallback never waives independent source-byte identity, official instrument-specific open-hour evidence or the no-OHLC-fallback rule. Mirror-derived coverage counts are development evidence, not formal source certification.\n\nThe gate for Stage B is a verified Stage-A readiness report, **not a calendar
 deadline**. Stage-A smoke/fixtures remain permitted for software correctness;
 the full historical strategy BT, empirical trading-cost acceptance,
 performance-bearing WFA/OOS, Monte Carlo and real-result dashboard are
