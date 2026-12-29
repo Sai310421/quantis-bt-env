@@ -144,5 +144,16 @@
     "final_mt5_last": true,
     "separate_readiness_from_formal_acceptance": true,
     "research_results_cannot_satisfy_formal_acceptance": true
+  },
+  "market_data_policy": {
+    "required_instrument": "XAUUSD",
+    "required_data_type": "RAW_BIDASK_QUOTE_TICK",
+    "default_trading_days": 90,
+    "approved_fallback_trading_days": 89,
+    "acceptance_count_basis": "INDEPENDENTLY_VERIFIED_TRADING_SESSIONS_WITH_ALL_SCHEDULED_OPEN_HOURS",
+    "research_mirror_not_automatically_certified": true,
+    "official_provider_market_closures_can_explain_absent_hours_only_with_exact_instrument_date_hours": true,
+    "original_source_integrity_required_for_formal_acceptance": true,
+    "raw_data_reacquisition_required_only_for_verifiably_missing_open_hours": true
   }
 }
