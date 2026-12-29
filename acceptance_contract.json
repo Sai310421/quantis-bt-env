@@ -109,5 +109,40 @@
     "zero_new_defects_required": true,
     "rerun_from_earliest_affected_phase": true
   },
-  "rebates_in_performance": false
+  "rebates_in_performance": false,
+  "execution_order": {
+    "policy_date": "2026-12-30",
+    "stage_a_name": "IMPLEMENTATION_READINESS",
+    "stage_b_name": "FORMAL_EMPIRICAL_VALIDATION",
+    "stage_a_gates": [
+      "MQL_SOURCE_PARSER_STRATEGY_IR_SEMANTIC_LOWERING",
+      "AUTHENTICATED_RAW_BIDASK_90_TRADING_DAY_CATALOG",
+      "NAUTILUS_BROKER_COST_MARGIN_HMR_SWAP_ENGINE_AND_BOUNDED_SMOKE",
+      "WFA_OOS_MC_METRICS_DASHBOARD_AND_EVIDENCE_SOFTWARE_READINESS"
+    ],
+    "stage_b_gates": [
+      "FORMAL_NAUTILUS_RAW_BIDASK_90_TRADING_DAY_BT",
+      "APPLIED_BROKER_COST_HMR_SWAP_RECONCILIATION",
+      "EMPIRICAL_WFA_AND_UNTOUCHED_OOS",
+      "EMPIRICAL_MONTE_CARLO_ON_ACCEPTED_TRADES",
+      "REAL_RUN_DASHBOARD_AND_INTERNAL_E2E_ZERO_NEW_DEFECTS",
+      "FINAL_MT5_STRATEGY_TESTER_TRADE_BY_TRADE_RECONCILIATION"
+    ],
+    "stage_b_activation": "ALL_STAGE_A_READINESS_GATES_VERIFIED",
+    "not_yet_due_state": "DEFERRED_BY_DESIGN",
+    "genuine_implementation_failure_state": "BLOCKED",
+    "allowed_before_activation": [
+      "UNIT_TEST",
+      "REGRESSION_TEST",
+      "INTEGRATION_FIXTURE",
+      "BOUNDED_DIAGNOSTIC_SMOKE",
+      "RAW_CATALOG_INTEGRITY_AND_CERTIFICATION"
+    ],
+    "formal_full_historical_bt_before_activation": false,
+    "formal_empirical_wfa_oos_mc_before_activation": false,
+    "no_fixed_calendar_deadline": true,
+    "final_mt5_last": true,
+    "separate_readiness_from_formal_acceptance": true,
+    "research_results_cannot_satisfy_formal_acceptance": true
+  }
 }
