@@ -29,7 +29,7 @@ order for incomplete software. Apply the two-stage ordering in
 | Metrics and dashboard | Calculations, schema, provenance, visual smoke tests, heartbeat/checkpoint | Real same-run dashboard, formal internal E2E and independent attestation |
 | MT5 final reconciliation | Comparison specification and test harness only | Final external trade-by-trade check after internal PASS |
 
-The absence of a full historical run is **DEFERRED_BY_DESIGN**, not a failed
+The Raw Bid/Ask minimum may be 89 rather than 90 only with independent source and calendar evidence; neither a partial CSV nor an unauthenticated mirror qualifies automatically.\n\nThe absence of a full historical run is **DEFERRED_BY_DESIGN**, not a failed
 implementation gate, until every Stage-A readiness prerequisite has been
 verified. A failed readiness test, missing certified data or unsupported
 MQL semantic lowering is still a real Stage-A blocker.
@@ -49,7 +49,7 @@ reclassify Stage-A fixture/smoke evidence as Stage-B empirical acceptance.
 | 3 Strategy IR | typed semantics, state, control flow, helper graph | raw semantics retained; unresolved path-sensitive behavior BLOCKED; next compiler receives complete inventory |
 | 3.5 Pine migration | optional Pine semantics only | repaint/lookahead/security/bar-confirmation unresolved => BLOCKED; no TradingView production dependency |
 | 4 Compiler | semantic validation, dedicated lowerings, generated strategy | source semantics map causally; quantity/price-side/closed-bar chronology explicit; unsupported semantics BLOCKED |
-| 5 Data/runtime | registered Raw Bid/Ask resolution and Nautilus execution | immutable SHA, catalog identity, covered interval, >=90 observed trading days for acceptance, explicit units_per_lot, real order/fill/trade evidence |
+| 5 Data/runtime | registered Raw Bid/Ask resolution and Nautilus execution | immutable SHA, catalog identity, covered interval, 90 authenticated sessions by default; 89 fully authenticated trading sessions as an explicit user-approved fallback, explicit units_per_lot, real order/fill/trade evidence |
 | 6 Cost/account | spread, commission, simulated slippage, swap/funding, rebate policy | every cost has source/policy/unit; cashback excluded from performance; missing swap schedule BLOCKS affected runs |
 | 7 Validation | WFA, untouched OOS, Monte Carlo | real selection evidence and immutable OOS lock; no boolean-only proof; MC method/seed recorded |
 | 8 Metrics/dashboard | equity, metrics, decision and visual report | metrics derive from same run evidence; undefined ratios INF/null with reason; dashboard/run JSON share run_id |
