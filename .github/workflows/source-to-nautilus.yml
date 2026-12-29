@@ -52,7 +52,7 @@ jobs:
           import json, hashlib
           from pathlib import Path
           b = Path("quantis_bundle")
-          required = ["generated_strategy.py", "runtime_contract.json", "strategy_ir.json", "compile_evidence.json"]
+          required = ["generated_strategy.py", "runtime_contract.json", "strategy_ir.json", "compile_evidence.json", "source_original.bin"]
           if not all((b / x).is_file() for x in required):
               raise SystemExit("INCOMPLETE_SOURCE_BUNDLE")
           evidence = json.loads((b / "compile_evidence.json").read_text())
@@ -68,7 +68,7 @@ jobs:
           source = (checked_out / os.environ["QUANTIS_SOURCE_PATH"]).resolve()
           if not source.is_relative_to(checked_out) or not source.is_file():
               raise SystemExit("SOURCE_IDENTITY_UNAVAILABLE")
-          if hashlib.sha256(source.read_bytes()).hexdigest() != evidence.get("source_sha256"):
+          if hashlib.sha256((b / "source_original.bin").read_bytes()).hexdigest() != evidence.get("source_sha256") or source.read_bytes() != (b / "source_original.bin").read_bytes():
               raise SystemExit("SOURCE_ORIGINAL_HASH_MISMATCH")
           if contract.get("data",{}).get("ohlc_fallback") is not False:
               raise SystemExit("RAW_BIDASK_REQUIREMENT_BYPASSED")
