@@ -22,6 +22,54 @@ Source
 
 No manual strategy rewrite, manual market-data selection, or manual metric calculation is allowed on the accepted path.
 
+## 1.1 Execution order: development first, formal backtests last (2026-12-30)
+
+The normative product goal above is the **final one-command acceptance path**, not a
+requirement to run costly historical backtests during incomplete development.
+
+**Stage A — implementation readiness (no formal 90-day strategy backtest):**
+1. MQL parser, typed IR, source identity and semantic lowering, with explicit
+   fail-closed blockers and heterogeneous fixture coverage.
+2. Raw Bid/Ask 90-trading-day acquisition, missing-hour repair, original archive
+   authentication, registered catalog identity and independent market-open-hour
+   certification. Data integrity scans are allowed here; they are not a trading BT.
+3. Existing Nautilus order/fill/state runtime, costs, Exness HMR/margin, slippage,
+   commission and swap/funding **models implemented and tested using isolated
+   fixtures, contract tests and bounded diagnostic smoke**. Never label these
+   as historical full-period performance evidence.
+4. WFA/independent OOS lock, Monte Carlo, metrics, dashboard, immutable
+   evidence, heartbeat, timeout and checkpoint/resume **software implemented
+   and fixture-tested**. Formal statistical acceptance is not yet due.
+
+**Stage B — final validation (begins only after ALL Stage A readiness gates pass):**
+5. Execute the first complete Nautilus historical Raw Bid/Ask run over at least
+   90 authenticated trading days, with broker-realistic spread, commission,
+   slippage, swap/funding, HMR/margin and cashback exclusion. Preserve order,
+   fill, position, equity and cost ledgers with reproducible run identity.
+6. Execute actual cost-inclusive WFA and untouched OOS from the accepted
+   execution path, then Monte Carlo from its accepted trade/return evidence.
+7. Produce real-run metrics, dashboard, internal E2E evaluation, independent
+   attestation and one complete zero-new-defect pass bound to the same source,
+   catalog, generation and run evidence.
+8. **Last and only last:** compare real MT5 Strategy Tester trades one by one
+   and obtain independent production-fidelity approval.
+
+A Stage-B gate is **DEFERRED_BY_DESIGN**, not BLOCKED/FAILED/late, while
+its upstream Stage-A readiness is incomplete. Genuine failed implementations,
+missing data, failed tests and certification defects in Stage A are still
+recorded as blocked or unfinished, never disguised as intentional deferral.
+
+The gate for Stage B is a verified Stage-A readiness report, **not a calendar
+deadline**. Stage-A smoke/fixtures remain permitted for software correctness;
+the full historical strategy BT, empirical trading-cost acceptance,
+performance-bearing WFA/OOS, Monte Carlo and real-result dashboard are
+explicitly deferred together. Their downstream acceptance evidence must never
+be fabricated from fixtures or prior research mirrors.
+
+Report two separate statuses: **implementation readiness** and **formal
+historical acceptance**. Only the latter can reach EVIDENCE_COMPLETE and
+eventually production-fidelity approval after the final MT5 reconciliation.
+
 ## 2. Fail-closed rules
 
 - Unknown/unsupported source semantics => BLOCKED, never approximated silently.
