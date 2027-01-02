@@ -4,7 +4,8 @@ from existing_nautilus_runtime import RUNTIME
 from semantic_compiler import validate_semantics
 from gold_dip_harvest_lowering import validate_gold_dip_harvest_ir
 from registered_data import infer_registered_symbol,resolve_registered
-import hashlib,json
+from simple_position_lowering import match_simple_position,PROFILE
+import hashlib,json,math
 
 class RuntimeContractError(RuntimeError): pass
 
@@ -15,6 +16,7 @@ def _binding(values, runtime_name):
 
 def build_runtime_contract(ir, strategy_source:str, symbol=None, timeframe=None, units_per_lot=None):
     is_gdh=not validate_gold_dip_harvest_ir(ir)
+    is_simple=match_simple_position(ir) is not None
     sem=validate_semantics(ir)
     symbol,symbol_source=infer_registered_symbol(ir,symbol)
     inferred_tfs=[str(x).upper().replace("PERIOD_","").replace('"',"") for x in ir.timeframes if x not in ("_Period","PERIOD_CURRENT")]
@@ -25,7 +27,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol=None, timeframe=None,
     market=resolve_registered(symbol,timeframe)
     if units_per_lot is None: units_per_lot=market.get("units_per_lot")
     units_source="registry" if market.get("units_per_lot")==units_per_lot else "explicit"
-    if not is_gdh and not sem.ready:
+    if not is_gdh and not is_simple and not sem.ready:
         raise RuntimeContractError("semantic_gate:"+",".join(sem.blockers))
     symbols=_binding(ir.symbols,symbol)
     tfs=_binding(ir.timeframes,timeframe)
@@ -35,7 +37,7 @@ def build_runtime_contract(ir, strategy_source:str, symbol=None, timeframe=None,
     if normtf not in [x.upper().replace("PERIOD_","") for x in tfs]:
         raise RuntimeContractError("runtime_timeframe_not_allowed")
     if is_gdh and normtf!="M5": raise RuntimeContractError("gdh_requires_m5_runtime")
-    if is_gdh and (units_per_lot is None or float(units_per_lot)<=0):
+    if (is_gdh or is_simple) and (units_per_lot is None or not math.isfinite(float(units_per_lot)) or float(units_per_lot)<=0):
         raise RuntimeContractError("units_per_lot_required_for_mql_volume")
     sha=hashlib.sha256(strategy_source.encode()).hexdigest()
     return {
@@ -45,9 +47,10 @@ def build_runtime_contract(ir, strategy_source:str, symbol=None, timeframe=None,
       "data":{"kind":"RAW_BIDASK","nautilus_type":"QuoteTick","ohlc_fallback":False},
       "catalog_certification":"UNVERIFIED_UNTIL_LOCAL_MANIFEST_AUDIT",
       "strategy_sha256":sha,
-      "compiler_profile":"GOLD_DIP_HARVEST_V1" if is_gdh else sem.compiler_profile,
+      "compiler_profile":"GOLD_DIP_HARVEST_V1" if is_gdh else (PROFILE if is_simple else sem.compiler_profile),
       "chronology":"QUOTE_TICK_CAUSAL_M5" if is_gdh else sem.chronology,
       "bid_ask_policy":"BUY@ASK via market order; basket close at BID" if is_gdh else sem.bid_ask_policy,
+      "requires_isolated_account":is_simple,
       "units_per_lot":float(units_per_lot) if units_per_lot is not None else None,
       "fail_closed":True
     }
