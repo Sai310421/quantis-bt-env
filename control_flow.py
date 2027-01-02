@@ -4,7 +4,7 @@ Ambiguous/unbraced complex control flow is flagged rather than guessed.
 """
 from dataclasses import dataclass,field,asdict
 import re
-from mql_parser import strip_comments,split_args,ORDERS,POSITION_APIS,ORDER_MGMT
+from mql_parser import strip_comments,split_args,mask_strings,ORDERS,POSITION_APIS,ORDER_MGMT
 
 @dataclass
 class ActionNode:
@@ -33,16 +33,17 @@ def _match_brace(s,start):
 
 def _functions(text):
     pat=re.compile(r'\b(?:void|bool|int|double|long|uint|ulong|datetime|string)\s+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{')
-    for m in pat.finditer(text):
-        op=text.find("{",m.start());cl=_match_brace(text,op)
+    code=mask_strings(text)
+    for m in pat.finditer(code):
+        op=code.find("{",m.start());cl=_match_brace(code,op)
         if cl>op:yield m.group(1),text[op+1:cl]
 
 def _walk(block,event,guards=(),loop=None,out=None):
-    out=out or ControlFlow();i=0
+    out=out or ControlFlow();i=0; code=mask_strings(block)
     ctrl=re.compile(r'\b(if|else\s+if|for|while)\s*\(')
     call=re.compile(r'(?:(\b[A-Za-z_]\w*)\s*\.\s*)?(\b[A-Za-z_]\w*)\s*\(')
     while i<len(block):
-        cm=ctrl.search(block,i);am=call.search(block,i)
+        cm=ctrl.search(code,i);am=call.search(code,i)
         candidates=[x for x in (cm,am) if x]
         if not candidates:break
         m=min(candidates,key=lambda x:x.start())
@@ -72,7 +73,7 @@ def _walk(block,event,guards=(),loop=None,out=None):
                 else:
                     _walk(stmt,event,guards,typ+"("+cond+")",out)
                 i=semi+1; continue
-            k=_match_brace(block,j)
+            k=_match_brace(code,j)
             if k<0:out.blockers.append("unclosed_control_flow:"+typ);break
             if typ in ("if","else if"):_walk(block[j+1:k],event,guards+(cond,),loop,out)
             else:_walk(block[j+1:k],event,guards,typ+"("+cond+")",out)
@@ -104,6 +105,8 @@ def extract_control_flow(raw):
         before=len(out.actions)
         _walk(body,name,out=out)
         new_actions=out.actions[before:]
+        if any(x.kind=="order" for x in new_actions) and re.search(r"\b(?:else|switch|do|goto)\b",mask_strings(body)):
+            out.blockers.append("branch_semantics_unresolved:"+name)
         if any(x.kind=="order" for x in new_actions) and re.search(r'\breturn\s*;',body):
             out.blockers.append("path_sensitive_early_return:"+name)
     return out

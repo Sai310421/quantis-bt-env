@@ -62,9 +62,39 @@ def strip_comments(s:str)->str:
         if s.startswith("//",i):
             j=s.find("\n",i); i=len(s) if j<0 else j; continue
         if s.startswith("/*",i):
-            j=s.find("*/",i+2); i=len(s) if j<0 else j+2; continue
+            j=s.find("*/",i+2)
+            if j<0: raise ValueError("unterminated_mql_comment")
+            # A comment separates tokens and may contain line breaks.
+            out.extend("\n" if c=="\n" else " " for c in s[i:j+2]); i=j+2; continue
         out.append(s[i]); i+=1
+    if quote: raise ValueError("unterminated_mql_string")
     return "".join(out)
+
+def read_source_text(path):
+    """Strict BOM-aware decoding. Never discard source bytes silently."""
+    raw=Path(path).read_bytes()
+    if raw.startswith((b"\xff\xfe",b"\xfe\xff")):
+        text=raw.decode("utf-16")
+    else:
+        text=raw.decode("utf-8-sig")
+    if "\x00" in text:
+        raise ValueError("unsupported_source_encoding_or_nul")
+    return text
+
+def mask_strings(text):
+    """Mask literal contents while preserving source offsets for regex scans."""
+    chars=list(text); quote=None; i=0
+    while i<len(text):
+        c=text[i]
+        if quote:
+            chars[i]=" "
+            if c=="\\" and i+1<len(text):
+                chars[i+1]=" "; i+=2; continue
+            if c==quote: quote=None
+        elif c in ("'",'"'):
+            quote=c;chars[i]=" "
+        i+=1
+    return "".join(chars)
 
 def split_args(s:str)->list[str]:
     args=[]; start=0; depth=0; quote=None
@@ -82,7 +112,7 @@ def split_args(s:str)->list[str]:
 def _calls(text:str, names:set[str]):
     pat=re.compile(r"(?:(?P<recv>\b[A-Za-z_]\w*)\s*\.\s*)?(?P<api>\b[A-Za-z_]\w*)\s*\(")
     out=[]
-    for m in pat.finditer(text):
+    for m in pat.finditer(mask_strings(text)):
         api=m.group("api")
         if api not in names: continue
         i=m.end(); depth=1; quote=None
@@ -106,7 +136,7 @@ EVENTS={"OnInit","OnDeinit","OnTick","OnTimer","OnTrade","OnTradeTransaction","O
 RISKY={"WebRequest":"external_http","SocketCreate":"socket","SocketConnect":"socket","#import":"native_import","ResourceCreate":"resource","EventSetMillisecondTimer":"subsecond_timer"}
 
 def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
-    text=strip_comments(raw); r=MQLParseResult(source_type=source_type)
+    text=strip_comments(raw); code=mask_strings(text); r=MQLParseResult(source_type=source_type)
     r.includes=re.findall(r'(?m)^\s*#include\s*[<"]([^>"]+)[>"]',text)
     for m in re.finditer(r'(?ms)\benum\s+([A-Za-z_]\w*)\s*\{(.*?)\}\s*;',text):
         members=[]
@@ -133,8 +163,8 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     r.runtime_apis=sorted({api for _,api,_,_ in _calls(text,RUNTIME_APIS)})
     # Function declarations; excludes control statements through return-type requirement.
     fp=re.compile(r'(?<![A-Za-z0-9_])(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
-    for m in fp.finditer(text):
-        params=m.group(3).strip()
+    for m in fp.finditer(code):
+        params=text[m.start(3):m.end(3)].strip()
         modes=[]
         for p in split_args(params):
             modes.append("ref" if re.search(r'(^|\s)&\s*[A-Za-z_]\w*',p) else "value")
@@ -143,10 +173,10 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     # Global declarations are semantic state. Function-local declarations are intentionally left to the AST/IR stage.
     masked=text
     spans=[]
-    for m in fp.finditer(text):
-        op=text.find("{",m.start()); depth=0; q=None; i=op
+    for m in fp.finditer(code):
+        op=code.find("{",m.start()); depth=0; q=None; i=op
         while i>=0 and i<len(text):
-            ch=text[i]
+            ch=code[i]
             if q:
                 if ch==q and (i==0 or text[i-1]!="\\"): q=None
             elif ch in ("'",'"'): q=ch
@@ -163,7 +193,7 @@ def parse_mql_text(raw:str, source_type="mql5")->MQLParseResult:
     for m in vpat.finditer(globals_text):
         r.variables.append(VariableDecl("global",m.group(2).replace(" ",""),m.group(3),(m.group(5) or "").strip() or None,bool(m.group(4))))
     r.copy_buffer_calls=[args for _,api,args,_ in _calls(text,{"CopyBuffer"})]
-    r.control_constructs={k:len(re.findall(r'\b'+k+r'\s*\(',text)) for k in ("if","for","while","switch")}
+    r.control_constructs={k:len(re.findall(r'\b'+k+r'\s*\(',code)) for k in ("if","for","while","switch")}
     r.control_constructs["ternary"]=len(re.findall(r'\?[^:;{}]+:',text))
     r.timeframes=sorted(set(re.findall(r'\bPERIOD_(M1|M2|M3|M4|M5|M6|M10|M12|M15|M20|M30|H1|H2|H3|H4|H6|H8|H12|D1|W1|MN1)\b',text)))
     if re.search(r'\b(?:_Period|PERIOD_CURRENT)\b',text): r.timeframes.append("_Period")
@@ -186,4 +216,4 @@ def parse_mql_file(path:str)->MQLParseResult:
     p=Path(path)
     st="mql5" if p.suffix.lower()==".mq5" else "mql4" if p.suffix.lower()==".mq4" else "unknown"
     if st=="unknown": raise ValueError("MQL parser accepts .mq5/.mq4 only")
-    return parse_mql_text(p.read_text(encoding="utf-8",errors="ignore"),st)
+    return parse_mql_text(read_source_text(p),st)

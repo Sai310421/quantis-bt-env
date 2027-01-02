@@ -1,0 +1,40 @@
+name: Stage A bounded development regression (NOT formal BT)
+on:
+  push:
+    branches: ['fix/**']
+    paths:
+      - '**.py'
+      - 'acceptance_contract.json'
+      - '.github/workflows/stage-a-development.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bounded-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MPLBACKEND: Agg
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Nautilus runtime
+        run: python -m pip install pytest -r requirements.txt
+      - name: Regression and bounded engine smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p development-evidence
+          python -c 'import nautilus_trader; assert nautilus_trader.__version__ == "1.230.0"'
+          PYTHONPATH=. python tools/phase_gate_audit.py
+          python -m pytest -q -s --junitxml=development-evidence/junit.xml | tee development-evidence/pytest.log
+          echo "STAGE_A_FIXTURES_ONLY; FORMAL_BT_NOT_RUN; PRODUCTION_FIDELITY_NOT_APPROVED" | tee development-evidence/scope.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage-a-development-${{ github.run_id }}
+          path: development-evidence/
+          if-no-files-found: warn

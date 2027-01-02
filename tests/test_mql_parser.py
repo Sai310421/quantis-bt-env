@@ -91,3 +91,24 @@ def test_order_management_and_timer_surface():
     assert "OrderSelect" in r.order_management_apis
     assert "OrderDelete" in r.order_management_apis
     assert r.control_constructs["for"]==1
+
+def test_literal_is_not_executable_and_comment_preserves_token_boundary():
+    r=parse_mql_text('void/**/OnTick(){ Print("trade.Buy(3); if(x)"); trade.Sell(1); }')
+    assert r.events==["OnTick"]
+    assert [x.api for x in r.orders]==["Sell"]
+    assert r.control_constructs["if"]==0
+
+def test_bom_aware_strict_decoding(tmp_path):
+    from source_pipeline import analyze_source
+    import pytest
+    p=tmp_path/"utf16.mq5"
+    p.write_bytes('void OnTick(){ trade.Buy(1); }'.encode("utf-16"))
+    assert analyze_source(str(p)).orders[0].api=="Buy"
+    p.write_bytes(b'void OnTick(){\xff trade.Buy(1); }')
+    with pytest.raises(UnicodeDecodeError):analyze_source(str(p))
+
+def test_malformed_source_is_not_silently_accepted():
+    import pytest
+    for source in ('void OnTick(){ /* unfinished', 'void OnTick(){ Print("unfinished); }'):
+        with pytest.raises(ValueError,match="unterminated_mql_"):
+            parse_mql_text(source)

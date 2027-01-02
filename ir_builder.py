@@ -1,7 +1,7 @@
 """Phase 3 compiler: MQL parser result -> typed Strategy IR."""
 from dataclasses import asdict
 import re
-from mql_parser import MQLParseResult, strip_comments, split_args
+from mql_parser import MQLParseResult, strip_comments, split_args, mask_strings
 from control_flow import extract_control_flow
 from strategy_ir import *
 
@@ -35,15 +35,16 @@ def _function_semantics(raw_source,p):
     names={x.name for x in p.functions}
     sig=re.compile(r'(?<![A-Za-z0-9_])(void|bool|int|long|double|string|datetime|uint|ulong|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{')
     bodies={}
-    for m in sig.finditer(text):
-        op=text.find("{",m.start()); cl=_match_brace(text,op)
+    code=mask_strings(text)
+    for m in sig.finditer(code):
+        op=code.find("{",m.start()); cl=_match_brace(code,op)
         if cl>op: bodies[m.group(2)]=text[op+1:cl]
     graph=[]; function_irs=[]
     by_name={x.name:x for x in p.functions}
     call_re=re.compile(r'\b([A-Za-z_]\w*)\s*\(')
     for name,body in bodies.items():
         calls=[]
-        for m in call_re.finditer(body):
+        for m in call_re.finditer(mask_strings(body)):
             callee=m.group(1)
             if callee not in names or callee==name: continue
             j=m.end(); depth=1; quote=None
@@ -83,6 +84,11 @@ def build_strategy_ir(p:MQLParseResult, raw_source:str|None=None)->StrategyIR:
     effective_symbols=list(p.symbols) or (["_Symbol"] if implicit_chart else [])
     effective_timeframes=list(p.timeframes) or (["_Period"] if implicit_chart else [])
     blockers=list(p.unsupported)
+    if cf and (len(cf_orders)!=len(p.orders) or any(
+        (x.api,x.receiver,x.args)!=(y.api,y.receiver,y.args)
+        for x,y in zip(p.orders,cf_orders)
+    )):
+        blockers.append("order_control_flow_inventory_mismatch")
     if raw_source is not None and p.copy_buffer_calls and not (cf and cf.copy_buffers):
         blockers.append("copybuffer_control_flow_unresolved")
     if cf: blockers += cf.blockers

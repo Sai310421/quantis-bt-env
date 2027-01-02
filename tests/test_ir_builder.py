@@ -147,7 +147,7 @@ def test_parser_does_not_treat_controls_or_calls_as_function_declarations():
 
 def test_parser_masks_braces_inside_escaped_string_without_leaking_locals_to_globals():
     src=r'''double global_x=1;
-void OnTick(){ string s="quoted \\" brace { still string"; double local_x=2; if(true){ trade.Buy(1); } }
+void OnTick(){ string s="quoted \" brace { still string"; double local_x=2; if(true){ trade.Buy(1); } }
 '''
     p=parse_mql_text(src)
     names={x.name for x in p.variables}
@@ -160,3 +160,9 @@ def test_control_flow_accepts_user_defined_return_type_function():
     ir=build_strategy_ir(parse_mql_text(src),src)
     assert {x.name for x in ir.lifecycle.functions}=={"Helper","OnTick"}
     assert ir.orders[0].event=="OnTick"
+
+def test_ir_never_promotes_unresolved_else_as_unconditional_order():
+    src='void OnTick(){ if(x) Print("x"); else trade.Buy(1); }'
+    ir=build_strategy_ir(parse_mql_text(src),src)
+    assert "branch_semantics_unresolved:OnTick" in ir.blockers
+    assert ir.conversion_status=="BLOCKED"

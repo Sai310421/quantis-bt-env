@@ -24,19 +24,24 @@ def window(value):
     return start, end
 
 
-def validate_execution(result, run_id, expected_window, params, identity):
+def validate_execution(result, run_id, expected_window, params, identity, *, development=False):
     if result.get('run_id') != run_id or result.get('params') != params:
         raise ValueError('execution_identity_mismatch')
     if result.get('identity') != identity:
         raise ValueError('execution_source_data_cost_identity_mismatch')
     if window(result['window']) != expected_window:
         raise ValueError('execution_window_mismatch')
-    if result.get('engine') != 'NautilusTrader BacktestEngine' or result.get('cost_complete') is not True:
+    if development:
+        if result.get('scope') != 'BOUNDED_DEVELOPMENT_FIXTURE' or result.get('engine') != 'DEVELOPMENT_FIXTURE' or result.get('cost_complete') is not False:
+            raise ValueError('development_scope_invalid')
+    elif result.get('scope') == 'BOUNDED_DEVELOPMENT_FIXTURE' or result.get('engine') != 'NautilusTrader BacktestEngine' or result.get('cost_complete') is not True:
         raise ValueError('execution_or_cost_incomplete')
     ticks = result.get('raw_event_count')
     if type(ticks) is not int or ticks <= 0:
         raise ValueError('raw_events_missing')
     trades = result['trades']
+    if not isinstance(trades, list):
+        raise ValueError('invalid_trade_inventory')
     start, end = expected_window
     for trade in trades:
         entry, exit = timestamp(trade['entry_time']), timestamp(trade['exit_time'])
@@ -45,8 +50,10 @@ def validate_execution(result, run_id, expected_window, params, identity):
     return sum(float(t['pnl']) for t in trades)
 
 
-def validate_wfa(root, reference, run_id):
+def validate_wfa(root, reference, run_id, *, development=False):
     plan = read_json(root, reference)
+    if (plan.get('scope') == 'BOUNDED_DEVELOPMENT_FIXTURE') != development:
+        raise ValueError('wfa_scope_invalid')
     if not run_id or plan['run_id'] != run_id or plan['objective'] != 'net_pnl':
         raise ValueError('wfa_identity_or_objective_invalid')
     identity=plan['identity']
@@ -70,25 +77,27 @@ def validate_wfa(root, reference, run_id):
         scored = []
         for c in candidates:
             record = read_json(root, c['execution'])
-            score = validate_execution(record, run_id, train, c['params'], identity)
+            score = validate_execution(record, run_id, train, c['params'], identity, development=development)
             scored.append((score, canonical_sha(c['params']), c['params']))
         # Deterministic tie-break, specified rather than selected after OOS.
         winner = sorted(scored, key=lambda x: (-x[0], x[1]))[0][2]
         if fold['selected_params'] != winner:
             raise ValueError('wfa_selection_not_reproducible')
         val_result = read_json(root, fold['validation_execution'])
-        val_net = validate_execution(val_result, run_id, val, winner, identity)
+        val_net = validate_execution(val_result, run_id, val, winner, identity, development=development)
         results.append({'train_window': fold['train_window'], 'validation_window': fold['validation_window'], 'selected_params': winner, 'validation_net': val_net})
     if plan['final_params'] != results[-1]['selected_params']:
         raise ValueError('wfa_final_params_mismatch')
-    return {'status': 'COMPLETE', 'folds': results, 'selected_params': plan['final_params'], 'oos_cutoff': plan['oos_cutoff'], 'selected_at': selected_at.isoformat(), 'evidence': reference, 'identity':identity}
+    return {'status': 'DEVELOPMENT_COMPLETE' if development else 'COMPLETE', 'folds': results, 'selected_params': plan['final_params'], 'oos_cutoff': plan['oos_cutoff'], 'selected_at': selected_at.isoformat(), 'evidence': reference, 'identity':identity}
 
 
-def validate_oos(root, reference, run_id, wfa_result):
-    if wfa_result.get('status') != 'COMPLETE':
+def validate_oos(root, reference, run_id, wfa_result, *, development=False):
+    if wfa_result.get('status') != ('DEVELOPMENT_COMPLETE' if development else 'COMPLETE'):
         raise ValueError('wfa_not_verified')
     receipt = read_json(root, reference)
     lock = read_json(root, receipt['lock_evidence'])
+    if any((x.get('scope') == 'BOUNDED_DEVELOPMENT_FIXTURE') != development for x in (receipt, lock)):
+        raise ValueError('oos_scope_invalid')
     cutoff = timestamp(wfa_result['oos_cutoff'])
     if lock['run_id'] != run_id or lock.get('identity')!=wfa_result['identity'] or timestamp(lock['cutoff']) != cutoff:
         raise ValueError('oos_lock_identity_mismatch')
@@ -98,5 +107,5 @@ def validate_oos(root, reference, run_id, wfa_result):
     if interval[0] != cutoff:
         raise ValueError('oos_boundary_mismatch')
     record = read_json(root, receipt['execution'])
-    net = validate_execution(record, run_id, interval, wfa_result['selected_params'],wfa_result['identity'])
-    return {'status': 'COMPLETE' if record['trades'] else 'INSUFFICIENT', 'n': len(record['trades']), 'net': net, 'evidence': reference, 'lock_evidence': receipt['lock_evidence'], 'chronology_authentication': 'REQUIRES_INDEPENDENT_PRESELECTION_RECEIPT'}
+    net = validate_execution(record, run_id, interval, wfa_result['selected_params'],wfa_result['identity'], development=development)
+    return {'status': ('DEVELOPMENT_COMPLETE' if development else 'COMPLETE') if record['trades'] else 'INSUFFICIENT', 'n': len(record['trades']), 'net': net, 'evidence': reference, 'lock_evidence': receipt['lock_evidence'], 'chronology_authentication': 'REQUIRES_INDEPENDENT_PRESELECTION_RECEIPT'}

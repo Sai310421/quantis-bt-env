@@ -3,7 +3,7 @@ Phase 1 parses source; Phase 2 builds typed Strategy IR; Phase 3 compiles it for
 """
 from pathlib import Path
 import json,hashlib
-from mql_parser import parse_mql_file
+from mql_parser import parse_mql_text,read_source_text
 from ir_builder import build_strategy_ir
 from strategy_ir import StrategyIR
 from pine_ir_builder import build_pine_strategy_ir
@@ -15,14 +15,15 @@ from gold_dip_harvest_lowering import CANONICAL_SOURCE_SHA256
 def analyze_source(path:str)->StrategyIR:
     p=Path(path)
     if p.suffix.lower()==".pine":
-        return build_pine_strategy_ir(p.read_text(encoding="utf-8",errors="ignore"))
+        return build_pine_strategy_ir(read_source_text(p))
     if p.suffix.lower() not in (".mq5",".mq4"):
         ir=StrategyIR(source_type={".py":"python"}.get(p.suffix.lower(),"unknown"))
         ir.unsupported=["semantic_parser_not_implemented"]
         ir.blockers=["semantic_parser_not_implemented"]
         ir.conversion_status="BLOCKED"
         return ir
-    return build_strategy_ir(parse_mql_file(path), p.read_text(encoding="utf-8",errors="ignore"))
+    text=read_source_text(p)
+    return build_strategy_ir(parse_mql_text(text,"mql5" if p.suffix.lower()==".mq5" else "mql4"), text)
 
 def source_pipeline(path:str,costs=None,validation=None,compile_runtime=False):
     ir=analyze_source(path)

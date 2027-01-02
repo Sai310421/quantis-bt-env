@@ -17,6 +17,8 @@ on:
       - 'cost_model.py'
       - 'broker_cost_gate.py'
       - 'quantis_e2e.py'
+      - 'development_validation.py'
+      - 'source_pipeline.py'
       - 'master_catalog_gate.py'
       - 'direct_catalog_gate.py'
       - 'direct_catalog_builder.py'
