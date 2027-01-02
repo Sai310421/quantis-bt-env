@@ -7,7 +7,7 @@ runner must be connected separately after Stage A approval.
 from datetime import timedelta
 from pathlib import Path
 import json
-from evidence_gate import canonical_sha, sha256_file
+from evidence_gate import canonical_sha, sha256_file, read_json
 from validation_gate import timestamp, window, validate_execution, validate_wfa, validate_oos
 
 SCOPE = "BOUNDED_DEVELOPMENT_FIXTURE"
@@ -17,7 +17,7 @@ MAX_CANDIDATES = 16
 MAX_SPAN = timedelta(days=14)
 
 def execute_development_validation(root, *, run_id, identity, events, folds,
-                                   oos_window, candidates, runner, clock):
+                                   oos_window, candidates, runner, clock, resume=False):
     """Run real selection on isolated small replay windows, then untouched OOS.
 
     runner(window_events, params) returns a trade list. This deliberately does
@@ -47,17 +47,42 @@ def execute_development_validation(root, *, run_id, identity, events, folds,
         if oos[1] - a[0] > MAX_SPAN:
             raise ValueError("development_window_span")
     root.mkdir(parents=True, exist_ok=True)
-    # Refuse resume into stale or partially completed artifacts. A new attempt
-    # needs a new directory/run ID; no silent overwrite of the OOS lock.
-    if any(root.iterdir()):
-        raise ValueError("fresh_evidence_directory_required")
+    # Checkpoint binds the complete input, not just a run label. The fixture
+    # directory is not a trusted historical attestation.
+    fingerprint = canonical_sha({"run_id":run_id,"identity":identity,"events":events,
+                                 "folds":folds,"oos_window":oos_window,"candidates":candidates})
+    checkpoint_path = root / "checkpoint.json"
+    if resume:
+        checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        if checkpoint.get("fingerprint") != fingerprint or checkpoint.get("scope") != SCOPE:
+            raise ValueError("checkpoint_input_mismatch")
+        refs = checkpoint["references"]
+        if set(p.name for p in root.iterdir()) != {"checkpoint.json", *(ref["path"] for ref in refs.values())}:
+            raise ValueError("checkpoint_untracked_file")
+        for ref in refs.values():
+            read_json(root,ref)
+    else:
+        if any(root.iterdir()):
+            raise ValueError("fresh_evidence_directory_required")
+        refs = {}
+
     def write(name, value):
         path = root / (name + ".json")
+        if name in refs:
+            if read_json(root,refs[name]) != value:
+                raise ValueError("checkpoint_record_mismatch:"+name)
+            return refs[name]
         with path.open("x", encoding="utf-8") as f:
             json.dump(value, f, sort_keys=True, allow_nan=False)
-        return {"path": path.name, "sha256": sha256_file(path)}
+        refs[name] = {"path": path.name, "sha256": sha256_file(path)}
+        tmp = root / "checkpoint.tmp"
+        with tmp.open("x",encoding="utf-8") as f:
+            json.dump({"fingerprint":fingerprint,"scope":SCOPE,"references":refs},f,
+                      sort_keys=True,allow_nan=False)
+        tmp.replace(checkpoint_path)
+        return refs[name]
     common = {"run_id": run_id, "identity": identity, "scope": SCOPE}
-    lock = write("oos_lock", {**common, "cutoff": oos_window[0],
+    lock = refs.get("oos_lock") or write("oos_lock", {**common, "cutoff": oos_window[0],
                              "window": oos_window, "locked_at": clock()})
     completed = 0
     total = len(folds) * (len(candidates) + 1) + 1
@@ -69,10 +94,16 @@ def execute_development_validation(root, *, run_id, identity, events, folds,
         local = [json.loads(json.dumps(e, allow_nan=False)) for e, t in zip(events, times) if lo <= t < hi]
         if not local:
             raise ValueError("empty_replay_window:" + name)
-        trades = runner(local, json.loads(json.dumps(params, allow_nan=False)))
-        record = {**common, "window": interval, "params": params,
-                  "engine": "DEVELOPMENT_FIXTURE", "cost_complete": False,
-                  "raw_event_count": len(local), "trades": trades}
+        if name in refs:
+            record = read_json(root, refs[name])
+            if record["raw_event_count"] != len(local):
+                raise ValueError("checkpoint_event_count_mismatch")
+            trades = record["trades"]
+        else:
+            trades = runner(local, json.loads(json.dumps(params, allow_nan=False)))
+            record = {**common, "window": interval, "params": params,
+                      "engine": "DEVELOPMENT_FIXTURE", "cost_complete": False,
+                      "raw_event_count": len(local), "trades": trades}
         score = validate_execution(record, run_id, (lo, hi), params, identity,
                                    development=True)
         ref = write(name, record)
@@ -93,8 +124,9 @@ def execute_development_validation(root, *, run_id, identity, events, folds,
         results.append({"train_window": train, "validation_window": val,
                         "candidates": rows, "selected_params": winner,
                         "validation_execution": val_ref})
+    selected_at = read_json(root,refs["wfa_plan"])["selected_at"] if "wfa_plan" in refs else clock()
     plan = write("wfa_plan", {**common, "objective": "net_pnl",
-                             "oos_cutoff": oos_window[0], "selected_at": clock(),
+                             "oos_cutoff": oos_window[0], "selected_at": selected_at,
                              "folds": results, "final_params": winner})
     w = validate_wfa(root, plan, run_id, development=True)
     # Only now may the runner receive OOS events.

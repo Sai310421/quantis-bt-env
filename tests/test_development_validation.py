@@ -41,3 +41,26 @@ def test_no_runner_on_leaking_plan(tmp_path):
 def test_rejects_trade_outside_window(tmp_path):
     with pytest.raises(ValueError,match="trade_outside_window"):
         execute_development_validation(tmp_path,runner=lambda *_:[{"entry_time":"2026-01-08T00:00:00Z","exit_time":"2026-01-08T00:00:00Z","pnl":1}],**setup())
+
+def test_resume_reuses_hash_verified_windows_and_lock(tmp_path):
+    calls=[]
+    args=setup()
+    def run(events,params):
+        calls.append([e["signal"] for e in events])
+        if len(calls)==3:raise RuntimeError("interrupted")
+        return [{"entry_time":events[0]["time"],"exit_time":events[-1]["time"],"pnl":params["q"]}]
+    with pytest.raises(RuntimeError,match="interrupted"):
+        execute_development_validation(tmp_path,runner=run,**args)
+    assert calls==[[1,2],[1,2],[3]]
+    lock=(tmp_path/"oos_lock.json").read_bytes()
+    calls.clear()
+    def finish(events,params):
+        calls.append([e["signal"] for e in events])
+        return [{"entry_time":events[0]["time"],"exit_time":events[-1]["time"],"pnl":params["q"]}]
+    x=execute_development_validation(tmp_path,runner=finish,resume=True,**args)
+    assert calls==[[3],[2,3],[2,3],[4],[5,6,7,8]]
+    assert (tmp_path/"oos_lock.json").read_bytes()==lock
+    assert x["completed"]==7
+    (tmp_path/"fold_0_candidate_0.json").write_text("{}")
+    with pytest.raises(ValueError,match="sha256_mismatch"):
+        execute_development_validation(tmp_path,runner=finish,resume=True,**args)
