@@ -11,12 +11,22 @@ def ratio(n,d,name):
 def metrics(trades,equity,initial=1000.0,total_cost=0.0):
     t=pd.DataFrame(trades); e=pd.DataFrame(equity)
     if t.empty:raise ValueError("zero_trades")
+    if e.empty or not math.isfinite(initial) or initial<=0:raise ValueError("invalid_equity_initial")
+    if not np.isfinite(t.pnl.astype(float)).all() or not np.isfinite(e.equity.astype(float)).all():
+        raise ValueError("nonfinite_metrics_input")
+    t=t.assign(_chronology=pd.to_datetime(t.exit_time,utc=True)).sort_values("_chronology",kind="stable").drop(columns="_chronology").reset_index(drop=True)
+    e=e.assign(_chronology=pd.to_datetime(e.time,utc=True)).sort_values("_chronology",kind="stable").drop(columns="_chronology").reset_index(drop=True)
     p=t.pnl.astype(float);wins=p[p>0].sum();losses=-p[p<0].sum();ts=pd.to_datetime(t.exit_time,utc=True);entry_ts=pd.to_datetime(t.entry_time,utc=True) if "entry_time" in t else None
     daily=pd.Series(p.values,index=ts).resample("1D").sum();weekly=pd.Series(p.values,index=ts).resample("W").sum();monthly=pd.Series(p.values,index=ts).resample("ME").sum()
-    eq=e.sort_values("time").equity.astype(float).to_numpy();eq=np.r_[initial,eq];peak=np.maximum.accumulate(eq);dd=(peak-eq)/peak;mdd=float(dd.max());mdd_usd=float((peak-eq).max())
+    eq=e.equity.astype(float).to_numpy();eq=np.r_[initial,eq];peak=np.maximum.accumulate(eq);dd=(peak-eq)/peak;mdd=float(dd.max());mdd_usd=float((peak-eq).max())
     eqs=pd.Series(e.equity.astype(float).values,index=pd.to_datetime(e.time,utc=True)).sort_index()
     day_eq=eqs.resample("1D").last().dropna();week_eq=eqs.resample("W").last().dropna();month_eq=eqs.resample("ME").last().dropna()
-    dr=day_eq.pct_change().dropna();wr_ret=week_eq.pct_change().dropna();mr_ret=month_eq.pct_change().dropna()
+    def returns(series):
+        values=np.r_[initial,series.to_numpy(dtype=float)]
+        # Returns with zero/nonpositive starting equity are undefined.
+        valid=values[:-1]>0
+        return pd.Series((values[1:][valid]-values[:-1][valid])/values[:-1][valid])
+    dr=returns(day_eq);wr_ret=returns(week_eq);mr_ret=returns(month_eq)
     sd=dr.std(ddof=1);ds=float(np.sqrt(np.mean(np.minimum(dr,0)**2))) if len(dr) else 0.0
     wr=float((p>0).mean());aw=float(p[p>0].mean()) if (p>0).any() else 0.;al=abs(float(p[p<0].mean())) if (p<0).any() else 0.
     lossrun=best=0
@@ -47,34 +57,38 @@ def oos(trades,f=.2,lock_manifest=None,*,evidence_root=None,run_id=None,wfa_resu
     except (ValueError,TypeError,KeyError,OSError,OverflowError) as exc:
         return {"status":"BLOCKED","reason":"oos_evidence_invalid:"+str(exc),"n":0}
 
-def mc(trades,runs=1000,seed=310421,block_size=None):
+def mc(trades,runs=1000,seed=310421,block_size=None,*,initial_balance=1000.0):
     p=np.array([x["pnl"] for x in trades],float)
     n=len(p)
     if not n:return {"status":"INSUFFICIENT"}
-    rng=np.random.default_rng(seed);final=[];dds=[]
-    b=int(block_size or max(1,round(n**(1/3))))
+    if not np.isfinite(p).all() or type(runs) is not int or not 1<=runs<=100000 or type(seed) is not int or seed<0 or not math.isfinite(initial_balance) or initial_balance<=0:
+        raise ValueError("invalid_monte_carlo_input")
+    if block_size is not None and (type(block_size) is not int or not 1<=block_size<=n):
+        raise ValueError("invalid_monte_carlo_block")
+    rng=np.random.default_rng(seed);final=[];dds=[];relative=[]
+    b=block_size if block_size is not None else max(1,round(n**(1/3)))
     method="MOVING_BLOCK_BOOTSTRAP" if n>=8 and b>1 else "IID_TRADE_BOOTSTRAP"
     for _ in range(runs):
         if method=="MOVING_BLOCK_BOOTSTRAP":
             starts=rng.integers(0,n,size=int(np.ceil(n/b)))
             s=np.concatenate([np.take(p,np.arange(st,st+b)%n) for st in starts])[:n]
         else:s=rng.choice(p,size=n,replace=True)
-        eq=np.r_[0,np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]);dds.append(float((peak-eq).max()))
-    return {"status":"COMPLETE","method":method,"block_size":b if method=="MOVING_BLOCK_BOOTSTRAP" else None,"runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95))}
+        eq=np.r_[initial_balance,initial_balance+np.cumsum(s)];peak=np.maximum.accumulate(eq);final.append(eq[-1]-initial_balance);dds.append(float((peak-eq).max()));relative.append(float(((peak-eq)/peak).max()))
+    return {"status":"COMPLETE","method":method,"block_size":b if method=="MOVING_BLOCK_BOOTSTRAP" else None,"runs":runs,"seed":seed,"final_p05":float(np.quantile(final,.05)),"final_median":float(np.median(final)),"drawdown_p95_usd":float(np.quantile(dds,.95)),"drawdown_p95_fraction":float(np.quantile(relative,.95)),"initial_balance":initial_balance,"block_boundary":"CIRCULAR" if method=="MOVING_BLOCK_BOOTSTRAP" else None}
 
 def dashboard(run,path):
     import matplotlib.pyplot as plt
-    e=pd.DataFrame(run["equity"]);t=pd.DataFrame(run["trades"]);m=run["metrics"];fig=plt.figure(figsize=(14,9));gs=fig.add_gridspec(3,2,height_ratios=[2,1,1.2])
+    e=pd.DataFrame(run["equity"]);e=e.assign(_chronology=pd.to_datetime(e.time,utc=True)).sort_values("_chronology",kind="stable");t=pd.DataFrame(run["trades"]);m=run["metrics"];fig=plt.figure(figsize=(14,9));gs=fig.add_gridspec(3,2,height_ratios=[2,1,1.2])
     ax=fig.add_subplot(gs[0,:]);ax.plot(pd.to_datetime(e.time),e.equity);ax.set_title("QUANTIS | automated NQ + gold | "+run["symbol"]+" | Net P&L $%.2f | Green Months %s"%(m["net_pnl"],m["green_months"]))
     d=pd.Series(t.pnl.values,index=pd.to_datetime(t.exit_time,utc=True)).resample("1D").sum();a=fig.add_subplot(gs[1,0]);a.bar(d.index,d.values);a.set_title("DAILY P&L")
-    eq=e.equity.astype(float).to_numpy();dd=(np.maximum.accumulate(eq)-eq)/np.maximum.accumulate(eq);a=fig.add_subplot(gs[1,1]);a.plot(pd.to_datetime(e.time),dd*100);a.set_title("DRAWDOWN %")
+    eq=np.r_[run.get("initial_balance",1000),e.equity.astype(float).to_numpy()];peak=np.maximum.accumulate(eq);dd=((peak-eq)/peak)[1:];a=fig.add_subplot(gs[1,1]);a.plot(pd.to_datetime(e.time),dd*100);a.set_title("DRAWDOWN %")
     a=fig.add_subplot(gs[2,:]);a.axis("off");keys=["win_rate","pf","rf","sharpe","sortino","kelly_f","avg_r","total_trades","trades_per_week","avg_lots","daily_return","weekly_return","monthly_return","monthly_pnl","max_dd","max_consecutive_losses","cost_pct","mae_price","mfe_price","expectancy","cvar"]
-    a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
+    a.text(.01,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[:9]),va="top",family="monospace");a.text(.5,.95,"\n".join(k+": "+str(m.get(k)) for k in keys[9:]),va="top",family="monospace");fig.suptitle(str(run["run_id"]),fontsize=9);fig.tight_layout();fig.savefig(path,dpi=140);plt.close(fig)
 
 def finalize(run,out_dir,*,evidence_root=None,attestation_reference=None,trusted_attestation_sha256=None,trusted_broker_profile_sha256=None):
     out=Path(out_dir);out.mkdir(parents=True,exist_ok=True)
     run.setdefault("run_id","quantis-"+uuid.uuid4().hex)
-    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"),evidence_root=evidence_root,run_id=run["run_id"]);run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"),evidence_root=evidence_root,run_id=run["run_id"],wfa_result=run["wfa"]);run["monte_carlo"]=mc(run["trades"])
+    run["metrics"]=metrics(run["trades"],run["equity"],run.get("initial_balance",1000),run.get("total_cost",0));run["wfa"]=wfa(run["trades"],selection_provenance=run.get("selection_provenance"),evidence_root=evidence_root,run_id=run["run_id"]);run["oos"]=oos(run["trades"],lock_manifest=run.get("oos_lock_manifest"),evidence_root=evidence_root,run_id=run["run_id"],wfa_result=run["wfa"]);run["monte_carlo"]=mc(run["trades"],initial_balance=run.get("initial_balance",1000))
     reasons=[]
     for x in ("wfa","oos","monte_carlo"):
         if run[x]["status"]!="COMPLETE":reasons.append(x+"_incomplete")

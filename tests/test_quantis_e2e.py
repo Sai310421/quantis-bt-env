@@ -55,3 +55,21 @@ def test_invalid_cost_configuration_cannot_be_ready():
     from cost_model import CostModel,validate_cost_model
     assert not validate_cost_model(CostModel(rebates_in_performance=True))['ready']
     assert not validate_cost_model(CostModel(commission_per_lot_side=float('nan')))['ready']
+
+def test_monte_carlo_reproducible_drawdown_and_invalid_input():
+    import pytest
+    x=mc([{"pnl":-10}],20,seed=7,initial_balance=100)
+    assert x==mc([{"pnl":-10}],20,seed=7,initial_balance=100)
+    assert x["drawdown_p95_usd"]==10 and x["drawdown_p95_fraction"]==.1
+    for trades,kwargs in [([{"pnl":float("nan")}],{}),([{"pnl":1}],{"runs":0}),([{"pnl":1}],{"block_size":2})]:
+        with pytest.raises(ValueError):mc(trades,**kwargs)
+
+def test_metrics_first_period_return_and_loss_streak_are_chronological():
+    import pytest
+    t=[{"entry_time":"2026-01-03","exit_time":"2026-01-03","pnl":-1},
+       {"entry_time":"2026-01-01","exit_time":"2026-01-01","pnl":1},
+       {"entry_time":"2026-01-02","exit_time":"2026-01-02","pnl":-1}]
+    e=[{"time":"2026-01-01","equity":101},{"time":"2026-01-02","equity":100},{"time":"2026-01-03","equity":99}]
+    m=metrics(t,e,100)
+    assert m["max_consecutive_losses"]==2
+    assert m["daily_return"]==pytest.approx((.01-1/101-.01)/3)
